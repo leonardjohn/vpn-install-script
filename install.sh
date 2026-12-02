@@ -1,191 +1,244 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+umask 077
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/lib/common.sh"
-CONFIG=''
-while (($#)); do
-  case "$1" in
-    --config) [[ $# -ge 2 ]] || die '--config requires a file'; CONFIG="$2"; shift 2;;
-    -h|--help) echo 'Usage: sudo bash install.sh --config config/server.env'; exit 0;;
-    *) die "Unknown argument: $1";;
-  esac
-done
+
+if [[ ${1:-} == --help || ${1:-} == -h ]]; then
+  echo 'Usage: sudo bash install.sh --config /path/to/server.env'
+  exit 0
+fi
+[[ $# == 2 && $1 == --config && -f $2 ]] || die 'Specify --config with an existing file.'
 need_root
-[[ -n "$CONFIG" ]] || die 'Specify --config config/server.env'
-[[ -f "$CONFIG" ]] || die "Configuration not found: $CONFIG"
-CONFIG="$(realpath "$CONFIG")"
-[[ "$(. /etc/os-release; echo "$ID:$VERSION_ID")" == 'debian:12' ]] || die 'Only Debian 12 is supported.'
-[[ "$(dpkg --print-architecture)" == 'amd64' ]] || die 'Only amd64 is supported.'
-[[ ! -e /etc/vpn-deploy/state.json ]] || die 'Toolkit state already exists; upgrades are not supported by this release.'
-for bin in xray sing-box nginx apache2; do command -v "$bin" >/dev/null 2>&1 && die "Detected existing $bin binary. Refusing to overwrite it."; done
-for path in /usr/local/etc/xray/config.json /etc/sing-box/config.json /etc/nginx/sites-available/vpn-subscription /etc/ssl/vpn /etc/vpn-deploy; do [[ ! -e "$path" ]] || die "Existing path detected: $path. Refusing to overwrite."; done
-for svc in xray sing-box nginx apache2; do
-  if systemctl list-unit-files "${svc}.service" --no-legend 2>/dev/null | grep -q "${svc}.service"; then
-    die "Detected existing ${svc} service. Refusing to overwrite it."
-  fi
+[[ "$(. /etc/os-release; echo "$ID:$VERSION_ID")" == debian:12 ]] || die 'Only Debian 12 is supported.'
+[[ "$(dpkg --print-architecture)" == amd64 ]] || die 'Only amd64 is supported.'
+systemctl show-environment >/dev/null || die 'A running systemd instance is required.'
+exec 9>/run/lock/vpn-deploy-install.lock
+flock -n 9 || die 'Another toolkit installation is running.'
+CONFIG="$(realpath -- "$2")"
+STATE=/etc/vpn-deploy
+TLS=/etc/ssl/vpn
+NGINX=/etc/nginx/conf.d/vpn-deploy.conf
+UNITS=/etc/systemd/system
+SERVICES=(xray sing-box nginx)
+paths=("$STATE" "$TLS" "$NGINX" "$UNITS/xray.service" "$UNITS/sing-box.service"
+       "$UNITS/vpn-cert-renew.service" "$UNITS/vpn-cert-renew.timer")
+for path in "${paths[@]}"; do
+  [[ ! -e "$path" && ! -L "$path" ]] || die "Existing deployment path: $path"
 done
-set -a
-# shellcheck disable=SC1090
-source "$CONFIG"
-set +a
-required=(SERVER_ID SERVER_IPV4 BASE_DOMAIN REALITY_HOST XHTTP_HOST ANYTLS_HOST HY2_HOST TUIC_HOST SS_HOST TROJAN_HOST VMESS_HOST WEB_HOST SUB_HOST XRAY_VERSION SINGBOX_VERSION ACME_EMAIL REALITY_DEST REALITY_SNI XHTTP_PATH PORT_REALITY PORT_XHTTP PORT_ANYTLS PORT_HY2 PORT_TUIC PORT_SS PORT_TROJAN PORT_VMESS PORT_SUB PORT_FALLBACK)
-for k in "${required[@]}"; do [[ -n "${!k:-}" ]] || die "Missing required value: $k"; done
-[[ "$ACME_EMAIL" == *@*.* ]] || die 'Set a valid ACME_EMAIL before installation.'
-[[ "$SERVER_IPV4" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || die 'SERVER_IPV4 is not an IPv4 address.'
-for h in "$REALITY_HOST" "$XHTTP_HOST" "$ANYTLS_HOST" "$HY2_HOST" "$TUIC_HOST" "$SS_HOST" "$TROJAN_HOST" "$VMESS_HOST" "$WEB_HOST" "$SUB_HOST"; do valid_domain "$h" || die "Invalid hostname: $h"; done
-valid_domain "$REALITY_SNI" || die 'REALITY_SNI must be a valid DNS hostname.'
-[[ "$REALITY_DEST" =~ ^[A-Za-z0-9.-]+:[0-9]{1,5}$ ]] || die 'REALITY_DEST must be hostname:port.'
-DEST_HOST="${REALITY_DEST%:*}"; DEST_PORT="${REALITY_DEST##*:}"
-((DEST_PORT > 0 && DEST_PORT < 65536)) || die 'Invalid REALITY_DEST port.'
-# Ensure ports are numeric and unique.
-ports=(80 "$PORT_REALITY" "$PORT_XHTTP" "$PORT_ANYTLS" "$PORT_HY2" "$PORT_TUIC" "$PORT_SS" "$PORT_TROJAN" "$PORT_VMESS" "$PORT_SUB" "$PORT_FALLBACK")
-for p in "${ports[@]}"; do [[ "$p" =~ ^[0-9]+$ ]] && ((p > 0 && p < 65536)) || die "Invalid port: $p"; done
-for ((i=0;i<${#ports[@]};i++)); do for ((j=i+1;j<${#ports[@]};j++)); do [[ "${ports[i]}" != "${ports[j]}" ]] || die "Duplicate port: ${ports[i]}"; done; done
-# Preflight port conflicts. 9443 is checked on loopback as well.
-for p in 80 "$PORT_REALITY" "$PORT_XHTTP" "$PORT_ANYTLS" "$PORT_HY2" "$PORT_TUIC" "$PORT_SS" "$PORT_TROJAN" "$PORT_VMESS" "$PORT_SUB" "$PORT_FALLBACK"; do port_free tcp "$p"; done
-# All ten DNS names must resolve to the intended public IPv4 before ACME issuance.
-for h in "$REALITY_HOST" "$XHTTP_HOST" "$ANYTLS_HOST" "$HY2_HOST" "$TUIC_HOST" "$SS_HOST" "$TROJAN_HOST" "$VMESS_HOST" "$WEB_HOST" "$SUB_HOST"; do
-  got="$(getent ahostsv4 "$h" | awk 'NR==1{print $1}')"
-  [[ "$got" == "$SERVER_IPV4" ]] || die "$h resolves to '${got:-nothing}', expected $SERVER_IPV4. Fix DNS first."
+for service in xray sing-box vpn-cert-renew; do
+  [[ "$(systemctl show -p LoadState --value "$service.service")" == not-found ]] ||
+    die "Existing unit: $service.service"
 done
-timeout 8 bash -c ":</dev/tcp/${DEST_HOST}/${DEST_PORT}" >/dev/null 2>&1 || die "REALITY destination $REALITY_DEST is not reachable over TCP from this VPS. Choose and verify another target."
-STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-BACKUP="/var/backups/vpn-deploy/$STAMP"
-mkdir -p "$BACKUP" /etc/vpn-deploy
-chmod 700 /etc/vpn-deploy
-cp -a "$CONFIG" "$BACKUP/server.env"
-cp -a "$HERE" "$BACKUP/toolkit"
-log "Preflight passed. Backup created at $BACKUP"
-
+[[ "$(systemctl show -p LoadState --value vpn-cert-renew.timer)" == not-found ]] ||
+  die 'Existing renewal timer.'
+if command -v apache2 >/dev/null; then die 'Existing Apache installation detected.'; fi
+if command -v nginx >/dev/null; then
+  [[ -f /var/lib/vpn-deploy-nginx-baseline ]] &&
+    sha256sum --status -c /var/lib/vpn-deploy-nginx-baseline &&
+    ! systemctl is-active --quiet nginx &&
+    ! systemctl is-enabled --quiet nginx ||
+    die 'Existing Nginx installation detected outside the toolkit baseline.'
+  [[ -z "$(find /etc/nginx/conf.d -mindepth 1 -print -quit)" &&
+     -z "$(find /etc/nginx/sites-enabled -mindepth 1 ! -name default -print -quit)" ]] ||
+    die 'Existing Nginx site configuration detected.'
+fi
+# Debian's installed Nginx package may be reused after a failed toolkit run, via
+# its clean package baseline. Existing independently configured Nginx is refused above.
 export DEBIAN_FRONTEND=noninteractive
+command -v python3 >/dev/null || { apt-get update; apt-get install -y python3; }
+tmp="$(mktemp -d)"
+trap 'rm -rf -- "$tmp"' EXIT
+install -m 0600 "$CONFIG" "$tmp/server.env"
+CONFIG="$tmp/server.env"
+python3 "$HERE/scripts/validate-server-config.py" "$CONFIG"
+value() {
+  PYTHONPATH="$HERE/scripts" python3 -c 'import sys; from config_reader import parse_env; print(parse_env(sys.argv[1]).get(sys.argv[2], ""))' "$CONFIG" "$1"
+}
+command -v ss >/dev/null && command -v openssl >/dev/null ||
+  { apt-get update; apt-get install -y iproute2 openssl ca-certificates; }
+mode="$(value ADDRESS_MODE)"
+target="$(value REALITY_TARGET)"
+sni="$(value REALITY_SNI)"
+if [[ "$mode" == domain ]]; then
+  [[ "$(value ACME_SHA256)" =~ ^[a-fA-F0-9]{64}$ ]] || die 'Set ACME_SHA256 for the pinned upstream tarball.'
+fi
+if [[ "$target" != 127.0.0.1:* ]]; then
+  timeout 20 openssl s_client -connect "$target" -servername "$sni" -verify_hostname "$sni" \
+    -verify_return_error -tls1_3 -alpn h2 < /dev/null >"$tmp/reality-tls" 2>&1 ||
+    die 'External REALITY target failed a verified TLS 1.3 handshake.'
+  grep -q '^ALPN protocol: h2$' "$tmp/reality-tls" || die 'External REALITY target must negotiate HTTP/2.'
+fi
+
+port_free tcp 80
+for name in REALITY XHTTP ANYTLS SS TROJAN VMESS SUBSCRIPTION; do
+  port_free tcp "$(value "${name}_PORT")"
+done
+for name in HY2 TUIC SS; do port_free udp "$(value "${name}_PORT")"; done
+if [[ "$target" == 127.0.0.1:* ]]; then port_free tcp "$(value FALLBACK_PORT)"; fi
+
+source "$HERE/locks/binaries.env"
+existing=0
+if [[ -e /usr/local/bin/xray || -e /usr/local/bin/sing-box ]] ||
+   command -v xray >/dev/null || command -v sing-box >/dev/null; then
+  [[ -x /usr/local/bin/xray && -x /usr/local/bin/sing-box &&
+     "$(command -v xray)" == /usr/local/bin/xray &&
+     "$(command -v sing-box)" == /usr/local/bin/sing-box ]] ||
+    die 'Both approved binaries must be installed under /usr/local/bin, or both must be absent.'
+  xray_version="$(/usr/local/bin/xray version)"
+  sing_version="$(/usr/local/bin/sing-box version)"
+  [[ "$xray_version" == "Xray ${XRAY_TAG#v} "* &&
+     "$sing_version" == "sing-box version ${SINGBOX_TAG#v}"$'\n'* ]] ||
+    die 'Existing binaries do not match the pinned versions.'
+  existing=1
+fi
+
+# Install dependencies before creating managed state. Debian may start its
+# default Nginx service during package installation.
 apt-get update
-apt-get install -y ca-certificates curl unzip jq python3 python3-yaml nginx openssl socat cron
+apt-get install -y ca-certificates curl unzip jq file openssl iproute2 socat nginx-common
+if (( ! existing )); then bash "$HERE/scripts/install-pinned-binaries.sh"; fi
+# Stop the Debian default service before applying the managed configuration.
+apt-get install -y nginx
+systemctl disable --now nginx
+sha256sum /etc/nginx/nginx.conf /etc/nginx/sites-available/default > /var/lib/vpn-deploy-nginx-baseline
 
-log "Installing Xray $XRAY_VERSION via the official XTLS installer."
-bash -c "$(curl -fsSL https://github.com/XTLS/Xray-install/raw/main/install-release.sh)" @ install -u xray --version "v${XRAY_VERSION}"
-log "Installing sing-box $SINGBOX_VERSION from its official release archive."
-ARCHIVE="/tmp/sing-box-${SINGBOX_VERSION}-linux-amd64.tar.gz"
-curl -fL --retry 3 "https://github.com/SagerNet/sing-box/releases/download/v${SINGBOX_VERSION}/sing-box-${SINGBOX_VERSION}-linux-amd64.tar.gz" -o "$ARCHIVE"
-TMP="$(mktemp -d)"
-tar -xzf "$ARCHIVE" -C "$TMP"
-install -m 0755 "$TMP/sing-box-${SINGBOX_VERSION}-linux-amd64/sing-box" /usr/local/bin/sing-box
-rm -rf "$TMP" "$ARCHIVE"
-if ! id sing-box >/dev/null 2>&1; then useradd --system --no-create-home --shell /usr/sbin/nologin sing-box; fi
-
-# Shared read-only certificate group for Xray, sing-box and Nginx.
+rollback() {
+  rc=$?
+  trap - EXIT
+  set +e
+  if (( rc != 0 )); then
+    echo 'Removing toolkit units, configuration and certificate state from this failed installation.' >&2
+    systemctl disable --now vpn-cert-renew.timer
+    systemctl stop vpn-cert-renew.service
+    systemctl disable --now "${SERVICES[@]}"
+    rm -f "$NGINX" "${paths[@]:3}"
+    if [[ -L "$tmp/default-site" ]]; then
+      mv -T "$tmp/default-site" /etc/nginx/sites-enabled/default
+    fi
+    rm -rf "$STATE" "$TLS"
+    systemctl daemon-reload
+    echo 'Debian packages, service accounts and verified binaries are retained.' >&2
+  fi
+  rm -rf "$tmp"
+  exit "$rc"
+}
+trap rollback EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 getent group vpncert >/dev/null || groupadd --system vpncert
-usermod -aG vpncert xray
-usermod -aG vpncert sing-box
-usermod -aG vpncert www-data
-install -d -o root -g sing-box -m 0750 /etc/sing-box
-install -d -o sing-box -g sing-box -m 0750 /var/log/sing-box
-install -d -o root -g vpncert -m 0750 /etc/ssl/vpn/shared
-install -d -o root -g www-data -m 0750 /var/www/acme/.well-known/acme-challenge /var/lib/vpn-subscription
+for service in xray sing-box; do
+  id "$service" >/dev/null 2>&1 ||
+    useradd --system --user-group --no-create-home --shell /usr/sbin/nologin "$service"
+done
+install -d -m 0711 "$STATE"
+install -d -m 0700 "$STATE/scripts"
+install -d -m 0750 -g vpncert "$TLS" "$TLS/shared"
+install -m 0600 "$CONFIG" "$STATE/server.env"
+install -m 0600 "$HERE"/scripts/{certificates.py,config_reader.py,validate-server-config.py} "$STATE/scripts/"
+for name in fullchain.pem private.key; do ln -s "current/$name" "$TLS/shared/$name"; done
+python3 "$STATE/scripts/certificates.py" initial
 
-cat > /etc/systemd/system/sing-box.service <<'UNIT'
+python3 "$HERE/scripts/generate-credentials.py" --output "$STATE/secrets"
+python3 "$HERE/scripts/generate-reality-keys.py" --credentials "$STATE/secrets/credentials.json" --xray /usr/local/bin/xray
+python3 "$HERE/scripts/render-configs.py" --config "$CONFIG" \
+  --credentials "$STATE/secrets/credentials.json" --output "$tmp/rendered"
+install -d -m 0711 "$STATE/engine"
+for service in xray sing-box; do
+  group="$(id -gn "$service")"
+  install -d -m 0750 -g "$group" "$STATE/engine/$service"
+  install -m 0640 -g "$group" "$tmp/rendered/$service-config.json" "$STATE/engine/$service/config.json"
+done
+install -d -m 0750 -g www-data "$STATE/subscriptions"
+python3 "$HERE/scripts/render-subscriptions.py" "$CONFIG" "$STATE/secrets/credentials.json" "$STATE/subscriptions"
+chown root:www-data "$STATE/subscriptions/"*
+chmod 0640 "$STATE/subscriptions/"*
+sub_token="$(jq -er '.subscription_token' "$STATE/secrets/credentials.json")"
+sub_host="$(value SUBSCRIPTION_HOST)"
+if [[ "$mode" == ipv4 ]]; then sub_host="$(value SERVER_ADDRESS)"; fi
+cat > "$NGINX" <<NGINX_CONF
+server {
+    listen 0.0.0.0:$(value SUBSCRIPTION_PORT) ssl;
+    server_name $sub_host;
+    ssl_certificate $TLS/shared/fullchain.pem;
+    ssl_certificate_key $TLS/shared/private.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    access_log off;
+    error_log /dev/null;
+    location / { return 404; }
+NGINX_CONF
+for profile in mihomo.yaml shadowrocket.txt v2rayng.txt; do
+  printf '    location = /%s/%s { alias %s/subscriptions/%s; default_type text/plain; }\n' \
+    "$sub_token" "$profile" "$STATE" "$profile" >> "$NGINX"
+done
+printf '}\n' >> "$NGINX"
+if [[ -f "$tmp/rendered/nginx-reality-fallback.conf" ]]; then
+  cat "$tmp/rendered/nginx-reality-fallback.conf" >> "$NGINX"
+fi
+
+for service in xray sing-box; do
+  if [[ "$service" == xray ]]; then args='run -config'; else args='run -c'; fi
+  cat > "$UNITS/$service.service" <<UNIT
 [Unit]
-Description=sing-box service
-After=network-online.target
+Description=VPN Toolkit $service
 Wants=network-online.target
+After=network-online.target nginx.service
+
 [Service]
-User=sing-box
-Group=sing-box
+User=$service
 SupplementaryGroups=vpncert
-ExecStart=/usr/local/bin/sing-box run -c /etc/sing-box/config.json
-Restart=on-failure
-RestartSec=5s
-LimitNOFILE=1048576
+ExecStart=/usr/local/bin/$service $args $STATE/engine/$service/config.json
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=true
 PrivateTmp=true
-ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/log/sing-box
+ProtectSystem=strict
+Restart=on-failure
+
 [Install]
 WantedBy=multi-user.target
 UNIT
-mkdir -p /etc/systemd/system/xray.service.d
-cat > /etc/systemd/system/xray.service.d/vpncert.conf <<'UNIT'
+done
+cat > "$UNITS/vpn-cert-renew.service" <<'UNIT'
+[Unit]
+Description=VPN Toolkit certificate renewal
+Wants=network-online.target
+After=network-online.target
+
 [Service]
-SupplementaryGroups=vpncert
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 /etc/vpn-deploy/scripts/certificates.py renew
 UNIT
+cat > "$UNITS/vpn-cert-renew.timer" <<'UNIT'
+[Unit]
+Description=Check VPN Toolkit certificate renewal four times daily
 
-# Temporary HTTP-only Nginx site for ACME HTTP-01 validation.
-cat > /etc/nginx/sites-available/vpn-subscription <<NGINX
-server {
-    listen 80;
-    server_name ${REALITY_HOST} ${XHTTP_HOST} ${ANYTLS_HOST} ${HY2_HOST} ${TUIC_HOST} ${SS_HOST} ${TROJAN_HOST} ${VMESS_HOST} ${WEB_HOST} ${SUB_HOST};
-    location ^~ /.well-known/acme-challenge/ { root /var/www/acme; default_type text/plain; }
-    location / { return 404; }
-}
-NGINX
-ln -s /etc/nginx/sites-available/vpn-subscription /etc/nginx/sites-enabled/vpn-subscription
-rm -f /etc/nginx/sites-enabled/default
-nginx -t
-systemctl enable --now nginx
-systemctl restart nginx
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:00:00
+RandomizedDelaySec=15min
+Persistent=true
 
-log 'Installing acme.sh and issuing the SAN certificate using HTTP-01.'
-curl -fsSL https://get.acme.sh | sh -s email="$ACME_EMAIL"
-/root/.acme.sh/acme.sh --set-default-ca --server letsencrypt
-/root/.acme.sh/acme.sh --issue --keylength ec-256 --webroot /var/www/acme \
-  -d "$REALITY_HOST" -d "$XHTTP_HOST" -d "$ANYTLS_HOST" -d "$HY2_HOST" -d "$TUIC_HOST" \
-  -d "$SS_HOST" -d "$TROJAN_HOST" -d "$VMESS_HOST" -d "$WEB_HOST" -d "$SUB_HOST"
-
-# Generate per-server credentials and REALITY keys. Never print the values.
-XRAY_KEYS="$(/usr/local/bin/xray x25519)"
-REALITY_PRIVATE="$(printf '%s\n' "$XRAY_KEYS" | awk -F': *' '/^(PrivateKey|Private key):/{print $2;exit}')"
-REALITY_PUBLIC="$(printf '%s\n' "$XRAY_KEYS" | awk -F': *' '/^(PublicKey|Public key|Password)/{print $2;exit}')"
-[[ -n "$REALITY_PRIVATE" && -n "$REALITY_PUBLIC" ]] || die 'Could not parse Xray x25519 output. Stop and inspect `xray x25519` manually; do not share private output.'
-install -d -o root -g root -m 0700 /etc/vpn-deploy/secrets
-export VPN_DEPLOY_CONFIG="$CONFIG"
-python3 "$HERE/scripts/generate.py"
-python3 - "$REALITY_PRIVATE" "$REALITY_PUBLIC" <<'PY'
-import json,sys
-p='/etc/vpn-deploy/secrets/credentials.json'
-d=json.load(open(p)); d['reality_private']=sys.argv[1]; d['reality_public']=sys.argv[2]
-open(p,'w').write(json.dumps(d,indent=2)+'\n')
-PY
-chmod 600 /etc/vpn-deploy/secrets/credentials.json /etc/vpn-deploy/secrets/subscription-token.txt
-
-# Install certificate with restricted group-readable private key.
-cat > /usr/local/sbin/vpn-cert-deploy <<'HOOK'
-#!/usr/bin/env bash
-set -Eeuo pipefail
-for f in /etc/ssl/vpn/shared/fullchain.pem /etc/ssl/vpn/shared/private.key; do [[ -s "$f" ]] || exit 1; done
-chown root:vpncert /etc/ssl/vpn/shared/private.key /etc/ssl/vpn/shared/fullchain.pem
-chmod 640 /etc/ssl/vpn/shared/private.key /etc/ssl/vpn/shared/fullchain.pem
-if systemctl is-active --quiet xray; then systemctl restart xray; fi
-if systemctl is-active --quiet sing-box; then systemctl restart sing-box; fi
-if systemctl is-active --quiet nginx; then nginx -t && systemctl reload nginx; fi
-HOOK
-chmod 750 /usr/local/sbin/vpn-cert-deploy
-/root/.acme.sh/acme.sh --install-cert -d "$REALITY_HOST" \
-  --key-file /etc/ssl/vpn/shared/private.key \
-  --fullchain-file /etc/ssl/vpn/shared/fullchain.pem \
-  --reloadcmd /usr/local/sbin/vpn-cert-deploy
-chown root:vpncert /etc/ssl/vpn/shared/private.key /etc/ssl/vpn/shared/fullchain.pem
-chmod 640 /etc/ssl/vpn/shared/private.key /etc/ssl/vpn/shared/fullchain.pem
-
-# Render configurations and profiles; enforce service-readable, non-world-readable files.
-python3 "$HERE/scripts/build_configs.py" "$CONFIG"
-chown root:xray /usr/local/etc/xray/config.json; chmod 640 /usr/local/etc/xray/config.json
-chown root:sing-box /etc/sing-box/config.json; chmod 640 /etc/sing-box/config.json
-chown -R root:www-data /var/lib/vpn-subscription; chmod 750 /var/lib/vpn-subscription; chmod 640 /var/lib/vpn-subscription/*
-chown root:root /etc/nginx/sites-available/vpn-subscription; chmod 640 /etc/nginx/sites-available/vpn-subscription
-
-# Validate every configuration before enabling VPN daemons.
-/usr/local/bin/xray run -test -config /usr/local/etc/xray/config.json
-/usr/local/bin/sing-box check -c /etc/sing-box/config.json
+[Install]
+WantedBy=timers.target
+UNIT
+/usr/local/bin/xray run -test -config "$STATE/engine/xray/config.json"
+/usr/local/bin/sing-box check -c "$STATE/engine/sing-box/config.json"
+if [[ -L /etc/nginx/sites-enabled/default ]]; then
+  mv /etc/nginx/sites-enabled/default "$tmp/default-site"
+fi
 nginx -t
 systemctl daemon-reload
-systemctl enable xray sing-box
-systemctl restart xray sing-box
-systemctl reload nginx
-
-install -m 0600 "$CONFIG" /etc/vpn-deploy/server.env
-cat > /etc/vpn-deploy/state.json <<STATE
-{"version":"0.1.0-pre1","server_id":"$SERVER_ID","installed_at_utc":"$(date -u +%FT%TZ)","backup":"$BACKUP"}
-STATE
-chmod 600 /etc/vpn-deploy/state.json
-log 'Installation completed. Validate service health and test client imports before production use.'
-log "Backup retained at: $BACKUP"
+systemctl enable --now nginx
+if [[ "$target" == 127.0.0.1:* ]]; then
+  timeout 15 openssl s_client -connect "$target" -servername "$sni" -verify_hostname "$sni" \
+    -verify_return_error -tls1_3 -alpn h2 < /dev/null >"$tmp/reality-tls" 2>&1
+  grep -q '^ALPN protocol: h2$' "$tmp/reality-tls"
+fi
+systemctl enable --now xray sing-box
+systemctl is-active --quiet xray && systemctl is-active --quiet sing-box || die 'VPN service failed to start.'
+printf '{"version":"0.1.0-pre6","address_mode":"%s"}\n' "$mode" >"$STATE/state.json"
+systemctl enable --now vpn-cert-renew.timer
+rm -f /var/lib/vpn-deploy-nginx-baseline
+log 'VPN services installed. Run the deployment acceptance checks in README-UPDATE.md.'

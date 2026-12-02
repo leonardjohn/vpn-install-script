@@ -28,11 +28,11 @@ def hostname(s):
     if len(s) > 253 or not s or s.endswith('.'):
         return False
     labels = s.split('.')
-    return all(len(x) <= 63 and re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?', x) for x in labels)
+    return len(labels) >= 2 and not labels[-1].isdigit() and all(len(x) <= 63 and re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?', x) for x in labels)
 def port(k):
     need(k)
-    try: n = int(get(k))
-    except ValueError: raise SystemExit(f'ERROR: {k} must be an integer')
+    if not re.fullmatch(r'[1-9][0-9]{0,4}', get(k)): raise SystemExit(f'ERROR: {k} must be a decimal port')
+    n = int(get(k))
     if not 1 <= n <= 65535: raise SystemExit(f'ERROR: {k} out of range')
     return n
 mode = get('ADDRESS_MODE')
@@ -47,21 +47,42 @@ if mode == 'domain':
     need('BASE_DOMAIN'); need('TLS_CERT_HOST'); need('SUBSCRIPTION_HOST'); need('ACME_EMAIL')
     if not hostname(get('TLS_CERT_HOST')) or not hostname(get('SUBSCRIPTION_HOST')): raise SystemExit('ERROR: TLS_CERT_HOST and SUBSCRIPTION_HOST must be hostnames')
     if get('TLS_CERT_MODE') != 'acme': raise SystemExit('ERROR: domain mode requires TLS_CERT_MODE=acme')
-    if '@' not in get('ACME_EMAIL'): raise SystemExit('ERROR: ACME_EMAIL does not look like an email address')
+    if not re.fullmatch(r'[A-Za-z0-9.!_+%-]+@[A-Za-z0-9.-]+', get('ACME_EMAIL')): raise SystemExit('ERROR: ACME_EMAIL does not look like an email address')
+    base = get('BASE_DOMAIN')
+    if not hostname(base) or base != base.lower(): raise SystemExit('ERROR: BASE_DOMAIN must be a lowercase DNS zone')
+    for k in ('SERVER_ADDRESS', 'TLS_CERT_HOST', 'SUBSCRIPTION_HOST'):
+        name = get(k).lower()
+        if name != base and name.split('.', 1)[-1] != base:
+            raise SystemExit(f'ERROR: {k} must be the apex or one label below BASE_DOMAIN')
+    digest = get('ACME_SHA256')
+    if digest and not re.fullmatch(r'[0-9a-fA-F]{64}', digest):
+        raise SystemExit('ERROR: ACME_SHA256 must be a SHA-256 digest')
 else:
     try: ipaddress.IPv4Address(get('SERVER_ADDRESS'))
     except ValueError: raise SystemExit('ERROR: ipv4 mode requires a valid IPv4 SERVER_ADDRESS')
     if get('BASE_DOMAIN') or get('TLS_CERT_HOST') or get('SUBSCRIPTION_HOST') or get('ACME_EMAIL'):
         raise SystemExit('ERROR: in ipv4 mode BASE_DOMAIN, TLS_CERT_HOST, SUBSCRIPTION_HOST and ACME_EMAIL must be empty in this release')
-    if get('TLS_CERT_MODE') != 'self_signed': raise SystemExit('ERROR: ipv4 mode requires TLS_CERT_MODE=self_signed')
+    if get('TLS_CERT_MODE') != 'private_ca': raise SystemExit('ERROR: ipv4 mode requires TLS_CERT_MODE=private_ca')
 if not hostname(get('REALITY_SNI')): raise SystemExit('ERROR: REALITY_SNI must be a hostname, never an IP or URL')
-if not re.fullmatch(r'127\.0\.0\.1:[0-9]{1,5}', get('REALITY_TARGET')): raise SystemExit('ERROR: REALITY_TARGET must be loopback IPv4 host:port')
-target_port = int(get('REALITY_TARGET').rsplit(':',1)[1])
-if not 1 <= target_port <= 65535: raise SystemExit('ERROR: REALITY_TARGET port out of range')
+host, sep, number = get('REALITY_TARGET').rpartition(':')
+if not sep or not re.fullmatch(r'[1-9][0-9]{0,4}', number) or int(number) > 65535:
+    raise SystemExit('ERROR: REALITY_TARGET must be hostname:port or 127.0.0.1:port')
+target_port = int(number)
+if host == '127.0.0.1':
+    base = get('BASE_DOMAIN')
+    sni = get('REALITY_SNI').lower()
+    if mode != 'domain' or (sni != base and sni.split('.', 1)[-1] != base):
+        raise SystemExit('ERROR: local REALITY target requires domain mode and an SNI covered by the wildcard or apex')
+elif not hostname(host) or host.lower() in (get('SERVER_ADDRESS').lower(), 'localhost'):
+    raise SystemExit('ERROR: external REALITY target must be a separate DNS hostname')
+for field, path in (('TLS_CERT_FILE', '/etc/ssl/vpn/shared/fullchain.pem'),
+                    ('TLS_KEY_FILE', '/etc/ssl/vpn/shared/private.key')):
+    if get(field, path) != path:
+        raise SystemExit(f'ERROR: {field} must be {path}')
 ports = {k: port(k) for k in ('REALITY_PORT','XHTTP_PORT','ANYTLS_PORT','HY2_PORT','TUIC_PORT','SS_PORT','TROJAN_PORT','VMESS_PORT','SUBSCRIPTION_PORT','FALLBACK_PORT')}
 if len(set(ports.values())) != len(ports): raise SystemExit('ERROR: configured ports must be unique')
-if ports['FALLBACK_PORT'] != target_port: raise SystemExit('ERROR: FALLBACK_PORT must match REALITY_TARGET port')
-if ports['REALITY_PORT'] == 22: raise SystemExit('ERROR: VPN port cannot replace SSH port 22')
+if host == '127.0.0.1' and ports['FALLBACK_PORT'] != target_port: raise SystemExit('ERROR: FALLBACK_PORT must match REALITY_TARGET port')
+if {22, 80} & set(ports.values()): raise SystemExit('ERROR: ports 22 and 80 are reserved')
 print('Configuration syntax: PASS')
 print(f'Address mode: {mode}')
 print(f'Client connection address: {get("SERVER_ADDRESS")}')

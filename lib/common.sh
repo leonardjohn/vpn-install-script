@@ -10,7 +10,10 @@ backup_path() {
 }
 port_free() {
   local proto="$1" port="$2"
-  if ss -H -lntu "( sport = :$port )" 2>/dev/null | grep -q .; then
+  local listeners flag
+  case "$proto" in tcp) flag=-t;; udp) flag=-u;; *) die "Invalid protocol: $proto";; esac
+  listeners="$(ss -H -ln "$flag" "( sport = :$port )")" || die 'Unable to check listening ports.'
+  if [[ -n "$listeners" ]]; then
     die "Port $port/$proto is already listening. No changes made."
   fi
 }

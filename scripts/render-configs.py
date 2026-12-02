@@ -8,16 +8,8 @@ import argparse, json, os, re, stat, sys
 from pathlib import Path
 
 
-def parse_env(path):
-    values = {}
-    for no, raw in enumerate(Path(path).read_text().splitlines(), 1):
-        s = raw.strip()
-        if not s or s.startswith('#'): continue
-        if '=' not in s: raise SystemExit(f'Invalid env line {no}')
-        k, v = s.split('=', 1); k=k.strip(); v=v.strip().strip('"').strip("'")
-        if k in values: raise SystemExit(f'Duplicate config key: {k}')
-        values[k]=v
-    return values
+from config_reader import parse_env
+
 
 def required(d, k):
     v=d.get(k, '')
@@ -93,11 +85,12 @@ def main():
     (out/'xray-config.json').write_text(json.dumps(xray,indent=2)+'\n')
     (out/'sing-box-config.json').write_text(json.dumps(sing,indent=2)+'\n')
     # Nginx fallback is intentionally a snippet only; caller must include it in an explicitly reviewed server block.
-    nginx=f'''# Generated fallback server. Review before enabling.\nserver {{\n    listen 127.0.0.1:{int(cfg['FALLBACK_PORT'])} ssl;\n    server_name {sni};\n    ssl_certificate {cert};\n    ssl_certificate_key {key};\n    ssl_protocols TLSv1.2 TLSv1.3;\n    server_tokens off;\n    root /var/www/html;\n    index index.html;\n    location / {{ try_files $uri $uri/ =404; }}\n}}\n'''
-    (out/'nginx-reality-fallback.conf').write_text(nginx)
+    nginx=f'''# Generated fallback server. Review before enabling.\nserver {{\n    listen 127.0.0.1:{int(cfg['FALLBACK_PORT'])} ssl http2;\n    server_name {sni};\n    ssl_certificate {cert};\n    ssl_certificate_key {key};\n    ssl_protocols TLSv1.2 TLSv1.3;\n    server_tokens off;\n    root /var/www/html;\n    index index.html;\n    location / {{ try_files $uri $uri/ =404; }}\n}}\n'''
+    if cfg['REALITY_TARGET'].startswith('127.0.0.1:'):
+        (out/'nginx-reality-fallback.conf').write_text(nginx)
     for p in out.iterdir(): os.chmod(p,0o600)
     print(f'Rendered staged configuration files into {out}')
-    print('Files: xray-config.json, sing-box-config.json, nginx-reality-fallback.conf')
+    print('Files:', ', '.join(p.name for p in sorted(out.iterdir())))
     print('No system configuration or services were changed.')
 
 if __name__=='__main__': main()

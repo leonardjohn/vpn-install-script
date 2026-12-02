@@ -17,7 +17,7 @@ if data.get('reality_private_key') or data.get('reality_public_key'):
 try:
     proc = subprocess.run([a.xray, 'x25519'], check=True, text=True, capture_output=True)
 except FileNotFoundError: raise SystemExit(f'ERROR: Xray binary not found: {a.xray}')
-except subprocess.CalledProcessError as e: raise SystemExit(f'ERROR: xray x25519 failed: {e.stderr or e.stdout}')
+except subprocess.CalledProcessError as e: raise SystemExit(f'ERROR: xray x25519 exited with status {e.returncode}')
 out = proc.stdout + '\n' + proc.stderr
 priv = pub = None
 for line in out.splitlines():
