@@ -41,8 +41,14 @@ class CertificateTests(unittest.TestCase):
         unrelated = self.state / 'other.key'
         cert.run('openssl', 'genpkey', '-algorithm', 'EC', '-pkeyopt',
                  'ec_paramgen_curve:P-256', '-out', unrelated)
+        unrelated_ca = self.state / 'unrelated-ca.pem'
+        cert.run('openssl', 'req', '-new', '-x509', '-newkey', 'ec',
+                 '-pkeyopt', 'ec_paramgen_curve:P-256', '-noenc', '-sha256',
+                 '-days', '10', '-subj', '/CN=Unrelated Test Root',
+                 '-keyout', self.state / 'unrelated-ca.key',
+                 '-out', unrelated_ca)
         with self.assertRaises(subprocess.CalledProcessError):
-            cert.verify(self.inbox, self.cfg, '/etc/ssl/certs/ca-certificates.crt')
+            cert.verify(self.inbox, self.cfg, unrelated_ca)
         unrelated.replace(self.inbox / 'private.key')
         with self.assertRaises(ValueError):
             cert.verify(self.inbox, self.cfg, self.ca)
@@ -57,7 +63,14 @@ class CertificateTests(unittest.TestCase):
         cert.run('openssl', 'req', '-new', '-key', self.inbox / 'private.key',
                  '-subj', '/CN=' + base, '-out', req)
         for names, expected in ((f'DNS:{base},DNS:*.{base}', True), (f'DNS:{base}', False)):
-            ext.write_text('extendedKeyUsage=serverAuth\nsubjectAltName=' + names + '\n')
+            ext.write_text(
+                'basicConstraints=critical,CA:FALSE\n'
+                'keyUsage=critical,digitalSignature\n'
+                'extendedKeyUsage=serverAuth\n'
+                'subjectKeyIdentifier=hash\n'
+                'authorityKeyIdentifier=keyid,issuer\n'
+                'subjectAltName=' + names + '\n'
+            )
             cert.run('openssl', 'x509', '-req', '-in', req, '-CA', self.ca,
                      '-CAkey', self.state / 'ipv4-ca.key', '-days', '10',
                      '-extfile', ext, '-out', self.inbox / 'fullchain.pem')

@@ -223,8 +223,12 @@ def ipv4_cert(cfg, source, initial):
     with tempfile.TemporaryDirectory(dir=STATE) as directory:
         temp = Path(directory)
         req, ext = temp / 'leaf.csr', temp / 'leaf.ext'
-        ext.write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n'
-                       'extendedKeyUsage=serverAuth\nsubjectAltName=IP:' + cfg['SERVER_ADDRESS'] + '\n')
+        ext.write_text('basicConstraints=critical,CA:FALSE\n'
+                       'keyUsage=critical,digitalSignature\n'
+                       'extendedKeyUsage=serverAuth\n'
+                       'subjectKeyIdentifier=hash\n'
+                       'authorityKeyIdentifier=keyid,issuer\n'
+                       'subjectAltName=IP:' + cfg['SERVER_ADDRESS'] + '\n')
         run('openssl', 'req', '-new', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256',
             '-noenc', '-subj', '/CN=VPN Toolkit IPv4', '-keyout', temp / 'private.key', '-out', req)
         run('openssl', 'x509', '-req', '-in', req, '-CA', ca, '-CAkey', key,
