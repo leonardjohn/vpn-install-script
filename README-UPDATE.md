@@ -1,4 +1,4 @@
-# VPN Deployment Toolkit v0.1.0-pre6
+# VPN Deployment Toolkit v0.1.0-pre6.1
 
 This preview integrates certificate issuance and renewal with a fresh Debian 12 amd64 deployment. RackNerd can reuse the previously installed Xray 26.10.31 and sing-box 1.14.4 executables when both are at their pinned paths and report the pinned versions. The original pinned installer runs when both binaries are absent. See [TEST-REPORT.md](TEST-REPORT.md) for the scope of local verification.
 
@@ -27,7 +27,7 @@ Run on a fresh Debian 12 amd64 VPS with systemd. Take a provider snapshot first.
 sudo bash install.sh --config /path/to/server.env
 ```
 
-The installer generates credentials, certificate files, eight VPN inbounds, the three token-protected subscription files and a persistent systemd renewal timer. Each deployment uses a single connection address and produces eight Mihomo entries, eight Shadowrocket entries and five v2rayNG entries. Access the profiles at `https://SUBSCRIPTION_HOST:SUBSCRIPTION_PORT/TOKEN/PROFILE` in domain mode or use the configured public IP in IPv4-only mode. Profile names are `mihomo.yaml`, `shadowrocket.txt` and `v2rayng.txt`. The token is the `subscription_token` field in the root-only `/etc/vpn-deploy/secrets/credentials.json`. Treat the URL and profiles as credentials.
+The Mihomo REALITY node includes `reality-opts.support-x25519mlkem768: true` and `client-fingerprint: chrome`, matching the tested Clash Verge v2.5.10 / Mihomo v1.19.34 compatibility configuration. The option is generated automatically; no manual profile edit is required. The installer generates credentials, certificate files, eight VPN inbounds, the three token-protected subscription files and a persistent systemd renewal timer. Each deployment uses a single connection address and produces eight Mihomo entries, eight Shadowrocket entries and five v2rayNG entries. Access the profiles at `https://SUBSCRIPTION_HOST:SUBSCRIPTION_PORT/TOKEN/PROFILE` in domain mode or use the configured public IP in IPv4-only mode. Profile names are `mihomo.yaml`, `shadowrocket.txt` and `v2rayng.txt`. The token is the `subscription_token` field in the root-only `/etc/vpn-deploy/secrets/credentials.json`. Treat the URL and profiles as credentials.
 
 ## Verify an installation
 

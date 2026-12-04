@@ -32,7 +32,8 @@ def render(cfg, sec, out):
     options = [
         dict(type='vless', uuid=reality, network='tcp', flow=flow, tls=True,
              servername=sni, **{'client-fingerprint': 'chrome',
-                                'reality-opts': {'public-key': public, 'short-id': short}}),
+                                'reality-opts': {'public-key': public, 'short-id': short,
+                                                'support-x25519mlkem768': True}}),
         dict(type='vless', uuid=xhttp, network='xhttp', **tls, **{'xhttp-opts': {'path': '/xhttp'}}),
         dict(type='anytls', password=sec['anytls_password'], sni=tls_name, **{'skip-cert-verify': False}),
         dict(type='hysteria2', password=sec['hysteria2_password'], sni=tls_name, **{'skip-cert-verify': False}),

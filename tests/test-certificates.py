@@ -183,6 +183,9 @@ class ConfigurationTests(unittest.TestCase):
                     self.assertEqual(node['server'], cfg['SERVER_ADDRESS'])
                     self.assertFalse(node.get('skip-cert-verify', False))
                 self.assertEqual(profile['proxies'][0]['servername'], cfg['REALITY_SNI'])
+                self.assertEqual(profile['proxies'][0]['reality-opts']['support-x25519mlkem768'], True)
+                self.assertEqual(profile['proxies'][0]['reality-opts']['public-key'], json.loads(keys.read_text())['reality_public_key'])
+                self.assertEqual(profile['proxies'][0]['reality-opts']['short-id'], json.loads(keys.read_text())['reality_short_id'])
                 self.assertEqual(len((out / 'shadowrocket.txt').read_text().splitlines()), 8)
                 self.assertEqual(len((out / 'v2rayng.txt').read_text().splitlines()), 5)
                 for field, invalid in (

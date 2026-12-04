@@ -8,3 +8,9 @@
 - Added four daily renewal checks, certificate and key validation, atomic activation and rollback on service failure.
 - Added HTTPS subscription generation for Mihomo, Shadowrocket and v2rayNG with TLS verification enabled.
 - Preserved the pinned Xray and sing-box installer and lock file byte for byte.
+
+## 0.1.0-pre6.1
+
+- Added Mihomo REALITY `reality-opts.support-x25519mlkem768: true` to generated subscriptions for compatibility with the tested Clash Verge v2.5.10 / Mihomo v1.19.34 client.
+- Added regression assertions for the ML-KEM option, REALITY public key and short ID in both domain and IPv4-only profile rendering.
+- Preserved pinned Xray and sing-box installer and lock file byte for byte.
