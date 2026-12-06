@@ -1,4 +1,4 @@
-# v0.1.0-pre6.1 test report
+# v0.1.0-pre6.2 test report
 
 ## New ML-KEM compatibility regression
 

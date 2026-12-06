@@ -1,4 +1,4 @@
-# VPN Deployment Toolkit v0.1.0-pre6.1
+# VPN Deployment Toolkit v0.1.0-pre6.2
 
 Deploy Xray, sing-box and an HTTPS subscription endpoint on Debian 12 amd64. Certificate setup supports Cloudflare DNS-01 for a domain or private CA trust for a public IPv4 deployment.
 

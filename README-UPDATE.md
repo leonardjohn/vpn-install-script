@@ -1,4 +1,4 @@
-# VPN Deployment Toolkit v0.1.0-pre6.1
+# VPN Deployment Toolkit v0.1.0-pre6.2
 
 This preview integrates certificate issuance and renewal with a fresh Debian 12 amd64 deployment. RackNerd can reuse the previously installed Xray 26.10.31 and sing-box 1.14.4 executables when both are at their pinned paths and report the pinned versions. The original pinned installer runs when both binaries are absent. See [TEST-REPORT.md](TEST-REPORT.md) for the scope of local verification.
 

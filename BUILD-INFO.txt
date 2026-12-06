@@ -1,4 +1,4 @@
-Release: v0.1.0-pre6.1
+Release: v0.1.0-pre6.2
 Source: vpn-install-script-source.zip supplied for this update
 Target: Debian 12 amd64 with systemd
 Xray: v26.10.31

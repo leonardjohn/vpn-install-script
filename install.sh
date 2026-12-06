@@ -238,7 +238,7 @@ if [[ "$target" == 127.0.0.1:* ]]; then
 fi
 systemctl enable --now xray sing-box
 systemctl is-active --quiet xray && systemctl is-active --quiet sing-box || die 'VPN service failed to start.'
-printf '{"version":"0.1.0-pre6","address_mode":"%s"}\n' "$mode" >"$STATE/state.json"
+printf '{"version":"0.1.0-pre6.2","address_mode":"%s"}\n' "$mode" >"$STATE/state.json"
 systemctl enable --now vpn-cert-renew.timer
 rm -f /var/lib/vpn-deploy-nginx-baseline
 log 'VPN services installed. Run the deployment acceptance checks in README-UPDATE.md.'
