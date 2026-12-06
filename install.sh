@@ -58,6 +58,10 @@ value() {
 command -v ss >/dev/null && command -v openssl >/dev/null ||
   { apt-get update; apt-get install -y iproute2 openssl ca-certificates; }
 mode="$(value ADDRESS_MODE)"
+network_mode="$(value TCP_CONGESTION_CONTROL)"
+network_mode="${network_mode:-auto}"
+network_backup="$tmp/network-backup"
+bash "$HERE/scripts/network-optimization.sh" check "$network_mode" "$network_backup"
 target="$(value REALITY_TARGET)"
 sni="$(value REALITY_SNI)"
 if [[ "$mode" == domain ]]; then
@@ -96,7 +100,7 @@ fi
 # Install dependencies before creating managed state. Debian may start its
 # default Nginx service during package installation.
 apt-get update
-apt-get install -y ca-certificates curl unzip jq file openssl iproute2 socat nginx-common
+apt-get install -y ca-certificates curl unzip jq file openssl iproute2 socat nginx-common kmod
 if (( ! existing )); then bash "$HERE/scripts/install-pinned-binaries.sh"; fi
 # Stop the Debian default service before applying the managed configuration.
 apt-get install -y nginx
@@ -115,6 +119,10 @@ rollback() {
     rm -f "$NGINX" "${paths[@]:3}"
     if [[ -L "$tmp/default-site" ]]; then
       mv -T "$tmp/default-site" /etc/nginx/sites-enabled/default
+    fi
+    if ! bash "$HERE/scripts/network-optimization.sh" rollback "$network_mode" "$network_backup"; then
+      echo 'ERROR: Network rollback failed; inspect the retained backup.' >&2
+      cp -a "$network_backup" /root/vpn-network-recovery-"$(date +%s)"
     fi
     rm -rf "$STATE" "$TLS"
     systemctl daemon-reload
@@ -230,6 +238,8 @@ if [[ -L /etc/nginx/sites-enabled/default ]]; then
 fi
 nginx -t
 systemctl daemon-reload
+bash "$HERE/scripts/network-optimization.sh" apply "$network_mode" "$network_backup"
+if [[ -d "$network_backup" ]]; then cp -a "$network_backup" "$STATE/network-backup"; fi
 systemctl enable --now nginx
 if [[ "$target" == 127.0.0.1:* ]]; then
   timeout 15 openssl s_client -connect "$target" -servername "$sni" -verify_hostname "$sni" \
@@ -238,7 +248,7 @@ if [[ "$target" == 127.0.0.1:* ]]; then
 fi
 systemctl enable --now xray sing-box
 systemctl is-active --quiet xray && systemctl is-active --quiet sing-box || die 'VPN service failed to start.'
-printf '{"version":"0.1.0-pre6.2","address_mode":"%s"}\n' "$mode" >"$STATE/state.json"
+printf '{"version":"0.1.0-pre7","address_mode":"%s","tcp_congestion_control":"%s"}\n' "$mode" "$network_mode" >"$STATE/state.json"
 systemctl enable --now vpn-cert-renew.timer
 rm -f /var/lib/vpn-deploy-nginx-baseline
 log 'VPN services installed. Run the deployment acceptance checks in README-UPDATE.md.'

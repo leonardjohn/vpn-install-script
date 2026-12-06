@@ -35,6 +35,8 @@ def port(k):
     n = int(get(k))
     if not 1 <= n <= 65535: raise SystemExit(f'ERROR: {k} out of range')
     return n
+network_mode = get('TCP_CONGESTION_CONTROL', 'auto')
+if network_mode not in ('auto', 'bbr', 'cubic'): raise SystemExit('ERROR: TCP_CONGESTION_CONTROL must be auto, bbr or cubic')
 mode = get('ADDRESS_MODE')
 if mode not in ('domain', 'ipv4'): raise SystemExit('ERROR: ADDRESS_MODE must be domain or ipv4')
 for k in ('SERVER_ADDRESS','REALITY_TARGET','REALITY_SNI','REALITY_FLOW','REALITY_MIN_CLIENT_VER','TLS_CERT_MODE'):
