@@ -20,13 +20,14 @@ systemctl show-environment >/dev/null || die 'A running systemd instance is requ
 exec 9>/run/lock/vpn-deploy-install.lock
 flock -n 9 || die 'Another toolkit installation is running.'
 SUB_COMMAND=/usr/local/bin/vpn-sub
+CTL_COMMAND=/usr/local/bin/vpnctl
 STATE=/etc/vpn-deploy
 TLS=/etc/ssl/vpn
 NGINX=/etc/nginx/conf.d/vpn-deploy.conf
 UNITS=/etc/systemd/system
 SERVICES=(xray sing-box nginx)
 paths=("$STATE" "$TLS" "$NGINX" "$UNITS/xray.service" "$UNITS/sing-box.service"
-       "$UNITS/vpn-cert-renew.service" "$UNITS/vpn-cert-renew.timer" "$SUB_COMMAND")
+       "$UNITS/vpn-cert-renew.service" "$UNITS/vpn-cert-renew.timer" "$SUB_COMMAND" "$CTL_COMMAND")
 for path in "${paths[@]}"; do
   [[ ! -e "$path" && ! -L "$path" ]] || die "Existing deployment path: $path"
 done
@@ -123,6 +124,7 @@ rollback() {
     systemctl disable --now "${SERVICES[@]}"
     rm -f "$NGINX" "${paths[@]:3:4}"
     if [[ "$(readlink "$SUB_COMMAND")" == "$STATE/scripts/vpn-sub" ]]; then rm -f "$SUB_COMMAND"; fi
+    if [[ "$(readlink "$CTL_COMMAND")" == "$STATE/scripts/vpnctl" ]]; then rm -f "$CTL_COMMAND"; fi
     if [[ -L "$tmp/default-site" ]]; then
       mv -T "$tmp/default-site" /etc/nginx/sites-enabled/default
     fi
@@ -149,8 +151,9 @@ install -d -m 0711 "$STATE"
 install -d -m 0700 "$STATE/scripts"
 install -d -m 0750 -g vpncert "$TLS" "$TLS/shared"
 install -m 0600 "$CONFIG" "$STATE/server.env"
-install -m 0600 "$HERE"/scripts/{certificates.py,config_reader.py,validate-server-config.py,render_subscriptions.py} "$STATE/scripts/"
+install -m 0600 "$HERE"/scripts/{certificates.py,config_reader.py,validate-server-config.py,render_subscriptions.py,vpnctl-info.py} "$STATE/scripts/"
 install -m 0700 "$HERE/scripts/vpn-sub" "$STATE/scripts/vpn-sub"
+install -m 0700 "$HERE/scripts/vpnctl" "$STATE/scripts/vpnctl"
 for name in fullchain.pem private.key; do ln -s "current/$name" "$TLS/shared/$name"; done
 python3 "$STATE/scripts/certificates.py" initial
 
@@ -253,8 +256,9 @@ if [[ "$target" == 127.0.0.1:* ]]; then
 fi
 systemctl enable --now xray sing-box
 systemctl is-active --quiet xray && systemctl is-active --quiet sing-box || die 'VPN service failed to start.'
-printf '{"version":"0.1.0-pre8.2","address_mode":"%s","tcp_congestion_control":"%s"}\n' "$mode" "$network_mode" >"$STATE/state.json"
+printf '{"version":"0.1.0-pre9","address_mode":"%s","tcp_congestion_control":"%s"}\n' "$mode" "$network_mode" >"$STATE/state.json"
 systemctl enable --now vpn-cert-renew.timer
 ln -s "$STATE/scripts/vpn-sub" "$SUB_COMMAND"
+ln -s "$STATE/scripts/vpnctl" "$CTL_COMMAND"
 rm -f /var/lib/vpn-deploy-nginx-baseline
 log 'VPN services installed. Run the deployment acceptance checks in README-UPDATE.md.'

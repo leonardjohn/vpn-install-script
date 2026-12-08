@@ -23,3 +23,15 @@
 - Never silently enable TLS `allowInsecure` in client profiles.
 - Never overwrite existing service configurations without an explicit backup/replace decision.
 - Never assume the cloud provider firewall is open because the guest OS firewall is empty.
+
+
+## Completed in pre9
+- Local bootstrap entry point for guided and config-driven installs, with read-only preflight.
+- Operational `vpnctl` CLI for status, health, logs, safe service restart, config validation, renewal and subscription delegation.
+- Managed command collision checks and rollback cleanup.
+
+## Remaining validation
+- Execute full regression suite with `qrencode` and `zbarimg` present.
+- Validate bootstrap and `vpnctl` on a clean Debian 12 amd64 VPS.
+- Validate recovery from a deliberately interrupted installation on a disposable host.
+- Real-client end-to-end protocol tests remain required for each supported client/platform.

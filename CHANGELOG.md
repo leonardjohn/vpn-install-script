@@ -51,3 +51,15 @@ Optional `TCP_CONGESTION_CONTROL=auto|bbr|cubic` (default auto, no changes). Exp
 - Added Mihomo REALITY `reality-opts.support-x25519mlkem768: true` to generated subscriptions for compatibility with the tested Clash Verge v2.5.10 / Mihomo v1.19.34 client.
 - Added regression assertions for the ML-KEM option, REALITY public key and short ID in both domain and IPv4-only profile rendering.
 - Preserved pinned Xray and sing-box installer and lock file byte for byte.
+
+
+## 0.1.0-pre9
+
+- Added `bootstrap.sh` as a local, one-command entry point for interactive or config-driven installation, plus a read-only preflight option.
+- Added the permanent `vpnctl` operational CLI: service status, health checks, logs, controlled service restart, configuration validation, certificate renewal, and subscription management.
+- Added `vpnctl credentials` for explicit display of client-facing protocol credentials and the REALITY public key/short ID. REALITY private key, subscription access token and Cloudflare API token are never displayed by this command.
+- Added `vpnctl config` for an allowlisted configuration summary with token paths and secret values redacted, and `vpnctl ports` to compare configured ports with live TCP/UDP listeners.
+- Added regression coverage for credential/configuration redaction, root-owned files, exact 0600 file permissions, a root-owned 0700 secrets directory, symlink refusal, expected RackNerd listeners and missing-listener detection.
+- Installer now collision-checks, privately installs, symlinks, and rollback-cleans `vpnctl`; its inspection helper is installed root-only under the deployment state directory.
+- Preserved the pre8.2 certificate automation, REALITY probe requirements, subscription management and pinned Xray/sing-box installer.
+- Explicitly documents that bootstrap is for fresh hosts and refuses in-place replacement of existing managed deployments.

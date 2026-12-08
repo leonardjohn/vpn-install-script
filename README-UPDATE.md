@@ -8,6 +8,22 @@ The REALITY probe uses Python 3 to enforce a 20-second deadline on OpenSSL. The 
 
 Run the suite with `bash tests/run-tests.sh` from the extracted source directory. It checks shell scripts with Bash and Python entry points with Python. For macOS testing, make sure `openssl` on `PATH` is an OpenSSL build that supports TLS 1.3, `-verify_hostname` and `-verify_return_error`. The full suite also uses jq, qrencode and zbarimg. The runner fails early if a QR tool is missing. It checks Git working-tree changes for whitespace errors when Git is available and prints a skip message for source archives outside Git. The REALITY timeout regression announces its expected 20-second wait. See [TEST-REPORT.md](TEST-REPORT.md) for platform results.
 
+## Set up the deployment with bootstrap (pre9)
+
+After verifying and extracting the release ZIP on a fresh Debian 12 amd64 VPS, use the bootstrap entry point:
+
+```bash
+sudo bash bootstrap.sh
+```
+
+For unattended setup, pass a protected configuration file:
+
+```bash
+sudo bash bootstrap.sh --config /path/to/server.env
+```
+
+Run `sudo bash bootstrap.sh --preflight` first for a read-only server report. Bootstrap runs only the scripts in the extracted release; it does not pipe remote content into a root shell. It delegates to the existing installer, which refuses collisions with managed paths, units, or an independently configured Nginx installation. It is designed for a fresh host, not an in-place overwrite of an existing VPN deployment. Take a provider snapshot before installation.
+
 ## Set up the deployment
 
 Verify the ZIP against the accompanying SHA256SUMS.txt before extracting it. On a Mac, run `shasum -a 256 -c SHA256SUMS.txt` with the ZIP and accompanying files in the same directory. Extract the verified archive on a fresh Debian 12 amd64 VPS with systemd.
@@ -45,6 +61,25 @@ sudo bash install.sh --config /path/to/server.env
 
 The Mihomo REALITY node includes `reality-opts.support-x25519mlkem768: true` and `client-fingerprint: chrome`, matching the tested Clash Verge v2.5.10 / Mihomo v1.19.34 compatibility configuration. The option is generated automatically; no manual profile edit is required. The installer generates credentials, certificate files, eight VPN inbounds, the three token-protected subscription files and a persistent systemd renewal timer. Each deployment uses a single connection address and produces eight Mihomo entries, eight Shadowrocket entries and five v2rayNG entries. Access the profiles at `https://SUBSCRIPTION_HOST:SUBSCRIPTION_PORT/TOKEN/PROFILE` in domain mode or use the configured public IP in IPv4-only mode. Profile names are `mihomo.yaml`, `shadowrocket.txt` and `v2rayng.txt`. The token is the `subscription_token` field in the root-only `/etc/vpn-deploy/secrets/credentials.json`. Treat the URL and profiles as credentials.
 
+## Manage the deployment with vpnctl (pre9)
+
+The installer now installs a root-owned operational CLI at `/usr/local/bin/vpnctl` and its implementation under `/etc/vpn-deploy/scripts/`. Use:
+
+```bash
+sudo vpnctl status
+sudo vpnctl health
+sudo vpnctl logs xray 100
+sudo vpnctl restart sing-box
+sudo vpnctl config-test
+sudo vpnctl renew
+sudo vpnctl subscriptions urls
+sudo vpnctl credentials
+sudo vpnctl config
+sudo vpnctl ports
+```
+
+`health` checks service activity, Xray and sing-box configuration validity, Nginx syntax, and listeners. The credential/config inspection helper also verifies that the deployment state and secrets directories are real directories owned by the privileged account with exact 0711/0700 modes, and that sensitive files are regular, privileged-account-owned files with exact 0600 permissions; it refuses symlinks. `restart` accepts only Xray, sing-box, or Nginx. `credentials` is an explicit privileged action that displays client-facing UUIDs/passwords, the REALITY short ID and REALITY public key. It deliberately never displays the REALITY private key, subscription access token or Cloudflare API token. Treat its terminal output as sensitive and do not paste it into tickets or public chats. `config` prints an allowlisted server configuration and port summary; it does not print token-file paths or secret values. `ports` compares configured TCP/UDP ports with the host's current listening sockets; a listener does not prove that the provider firewall allows external traffic. `vpnctl` intentionally has no destructive replace or uninstall command. Ordinary `status`, `health`, `logs` and `config` output do not disclose client credentials.
+
 ## Manage subscriptions
 
 ```bash
@@ -71,3 +106,12 @@ Both export commands require a new directory under a parent directory owned by t
 ## Rollback scope
 
 A candidate certificate must pass chain, lifetime, SAN and key matching checks before activation. The installer publishes each pair through one atomic symlink change. On a reload or restart failure it restores the previous certificate pair and attempts to recover affected services. A failed first install removes toolkit configuration, units and certificates and restores the Debian default Nginx site link. APT package changes, service accounts, previously installed binaries and successfully downloaded pinned binaries are retained. Restore the provider snapshot for a full host rollback or interrupted installation recovery. Existing configured deployments are refused. The installer leaves SSH and firewall configuration alone.
+
+## Pre9 release notes and test status
+
+Pre9 adds the `bootstrap.sh` local entry point and the `vpnctl` operational CLI. See `CHANGELOG.md` and `TEST-REPORT.md` for exact scope and test limitations. The full regression runner still requires both `qrencode` and `zbarimg`; do not interpret the partial local suite as a production deployment certification.
+
+
+## RackNerd legacy port preset
+
+The interactive domain-mode and IPv4-mode templates retain the existing RackNerd port layout: VLESS REALITY 443/TCP, VLESS XHTTP 8443/TCP, AnyTLS 2053/TCP, Hysteria2 8444/UDP, TUIC 8445/UDP, Shadowsocks 8388/TCP+UDP, Trojan 8446/TCP, VMess WebSocket 8447/TCP, HTTPS subscriptions 8448/TCP, and the local-only REALITY fallback 127.0.0.1:9443. The templates use these values as interactive defaults; the installer still validates port availability before changing the host.

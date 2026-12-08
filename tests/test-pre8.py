@@ -53,7 +53,7 @@ class Pre8Tests(unittest.TestCase):
         self.assertEqual(set(urls), {'mihomo', 'shadowrocket', 'v2rayng'})
         token = json.loads(self.original)['subscription_token']
         for key, filename in vpn_sub['PROFILES'].items():
-            self.assertEqual(urls[key], f'https://sub-rn.btphost.com:9446/{token}/{filename}')
+            self.assertEqual(urls[key], f'https://sub-rn.btphost.com:8448/{token}/{filename}')
         links = self.command('links')
         self.assertEqual(tuple(links), PROTOCOLS)
         self.assertEqual(self.command('links', 'reality'), {'reality': links['reality']})
@@ -63,7 +63,7 @@ class Pre8Tests(unittest.TestCase):
             self.assertEqual(self.command(), urls)
         self.config.write_bytes((ROOT / 'config/server-ipv4.env.example').read_bytes())
         self.assertEqual(self.command('urls'), {
-            key: f'https://198.51.100.10:9446/{token}/{filename}'
+            key: f'https://198.51.100.10:8448/{token}/{filename}'
             for key, filename in vpn_sub['PROFILES'].items()
         })
         self.assertIn('allowInsecure=0', self.command('links')['xhttp'])

@@ -1,55 +1,49 @@
-# Test report for v0.1.0-pre8.2
+# VPN Deployment Toolkit v0.1.0-pre9 test report
 
-| Environment | Python executed | Passed | Failed | Skipped | Installer metadata |
-|---|---:|---:|---:|---:|---|
-| Debian 12.15 amd64 isolated userspace, Python 3.11.18, OpenSSL 3.0.22 | 17 | 17 | 0 | 0 | 3 passed |
-| Debian 13 amd64, Python 3.12.16, OpenSSL 3.5.9 | 17 | 17 | 0 | 0 | 3 passed |
-| macOS x86_64, Python 3.13.2, OpenSSL 4.1.0, qrencode 4.1.1, zbarimg 0.23.95 | 17 | 17 | 0 | 0 | 3 passed |
+## Package provenance
 
-The Debian 12 run used extracted source and printed the explicit Git skip message. The Debian 13 run used a temporary Git working tree and passed `git diff --check`. A deliberate trailing-whitespace edit in that tree was detected and made the runner exit nonzero. No commits or tags were created.
+Built from the supplied RackNerd-specific pre9 archive `vpn-install-script-v0.1.0-pre9-racknerd.zip`, SHA-256 `6a56d5a73d1723ef764e4eadc10576a14f5eac39e5084e91b02310c26c82236d`. The source archive was extracted and modified locally. It did not contain Git metadata, so no Git commit identity or `git diff --check` result is claimed. The original pinned binary installer and lock file were retained unchanged in this build.
 
-## IPv4 certificate behavior
+## Changes verified in this build
 
-Pre8 intentionally changed `scripts/certificates.py` to keep the required public IPv4 address SAN and add a DNS SAN when `TLS_CERT_HOST` is configured. Verification requires the configured SANs to appear in the leaf and validates the certificate chain and IP identity. With `TLS_CERT_HOST` set, verification also checks that hostname with OpenSSL. The regression issues a leaf with both identities and rejects a different hostname. The certificate automation in pre8.2 is byte-identical to the pre8.1 and pre8 versions and retains this intentional change relative to pre7.
+| Check | Result | Evidence |
+|---|---|---|
+| Bash syntax | PASS | `bash -n` for bootstrap, installer, library, scripts and tests shell files. |
+| Python syntax | PASS | All Python scripts and Python test files compiled. |
+| Bootstrap help | PASS | `bash bootstrap.sh --help` returns usage. |
+| Bootstrap invalid option | PASS | Unknown option is rejected. |
+| Installer CLI help | PASS | `bash install.sh --help` returns usage. |
+| vpnctl help and command surface | PASS | Help output includes status, health, logs, restart, config-test, renew, subscriptions, credentials, config and ports. |
+| vpnctl credential inspection | PASS | Displays allowlisted client credentials and REALITY public values; private key and subscription token are excluded. |
+| vpnctl config inspection | PASS | Displays allowlisted deployment values and port plan; Cloudflare token path and secret values are excluded. |
+| vpnctl port inspection | PASS | Fixture-based tests detect expected TCP/UDP listeners and report a missing listener. |
+| Inspection-file and directory security | PASS | Tests reject simulated owner mismatch, non-0600 sensitive files, non-0700 secrets directory, symlinked secrets directory, and symlinked credential/config files; valid owned fixtures pass. |
+| Installer wiring regression | PASS | Regression verifies collision-check path, private installation, symlink and guarded rollback cleanup for vpnctl and its helper. |
+| Certificate/configuration suite | PASS | `tests/test-certificates.py`: 5 tests passed, including real TLS handshake, SAN/key/root checks, domain apex/wildcard, rendering and rollback. |
+| Mihomo ML-KEM regression | PASS | `tests/test-mihomo-mlkem.py`: 1 test passed. |
+| Network optimization regression | PASS | `tests/test-network-optimization.py`: 4 tests passed. |
+| Existing pinned binary installer preservation | PASS | `scripts/install-pinned-binaries.sh` and `locks/binaries.env` were carried over unchanged from the supplied archive. |
 
-## Regression coverage
+## Checks not completed / limitations
 
-- The interactive subscription menu covers exit, URLs, links, terminal QR, PNG QR, and full export. URL assertions cover all three clients in domain and IPv4 modes. Tests check protocol QR payloads, both complete exports, private directory and file modes, and refusal to overwrite existing directories, regular files, or live and dangling symlinks.
-- Both Debian runs used real qrencode 4.1.1 and zbarimg. Debian 12 used zbarimg 0.23.92 and Debian 13 used 0.23.93. Each run decoded 26 QR payloads across the menu and command-line tests, with zero Python skips. The runner requires both QR tools.
-- The REALITY probe ran with only OpenSSL and Python on its test PATH. It accepted the trusted TLS 1.3 and HTTP/2 case, and rejected TLS 1.2-only, wrong hostname, untrusted chain, and incompatible or absent ALPN. A stalled endpoint exercised the production 20-second deadline.
-- The pinned binary installer, binary lock file, network optimization, REALITY probe and subscription implementation match the pre8.1 baseline byte for byte. Interactive installation, certificate renewal and rollback fixtures also passed.
+- Full `tests/run-tests.sh` was invoked but stopped at its mandatory dependency gate because `qrencode` is not installed in this build container. `zbarimg` is also unavailable. The runner intentionally refuses to proceed without both tools.
+- A direct attempt to run `tests/test-pre8.py` could not complete in this environment; its QR/menu and export fixtures reported errors without the required QR utilities and the command exceeded the available execution window. No pre8 QR/subscription regression pass is claimed for this revision. The user's earlier native-macOS pre8.2 pass predates this CLI security-only change.
+- No Debian 12 VPS installation was performed in this build environment. Bootstrap and vpnctl have not yet been validated on the user's RackNerd host.
+- No real-client end-to-end protocol test, public DNS/ACME issuance, provider firewall test, or forced interrupted-install recovery test was run for pre9.
+- `vpnctl health` and service operations require a live installed host with systemd, Xray, sing-box, Nginx and `ss`; they were not executed against a production server here.
 
-Run `bash tests/run-tests.sh` from the source directory with Python 3, OpenSSL, jq, qrencode and zbarimg. A live Debian 12 systemd deployment, live Cloudflare operations and client interoperability remain unverified.
+## Additional CLI regression execution in this build
 
-## Native macOS pre8.2 regression verification
+- Bash syntax: PASS for installer, bootstrap, scripts and test shell files.
+- Python syntax: 15 files compiled successfully.
+- Certificate automation: 5/5 PASS.
+- Mihomo ML-KEM: 1/1 PASS.
+- Network optimization: 4/4 PASS.
+- Installer metadata: PASS.
+- Pre9 CLI: PASS, including RackNerd domain/IPv4 port defaults, credentials redaction, config redaction, ownership mismatch rejection, exact 0600/0700 permission enforcement, secrets-directory symlink refusal, credential/config file symlink refusal, TCP/UDP listener detection, missing-listener reporting and installer wiring.
 
-Environment:
-- macOS x86_64
-- Python 3.13.2
-- OpenSSL 4.1.0
-- qrencode 4.1.1
-- zbarimg 0.23.95
-- jq 1.7.1
+The targeted tests above were run directly. They do not replace the full runner's mandatory QR tests.
 
-Actual regression results:
-- Certificate automation: 5/5 PASS
-- Mihomo ML-KEM: 1/1 PASS
-- Network optimization: 4/4 PASS
-- Pre8 interactive installation and subscription management: 7/7 PASS
-- Installer metadata regression: PASS
-- Python syntax: 14 files PASS
-- Git whitespace validation: PASS
-- QR generation and decoding: PASS
-- REALITY TLS 1.3 probe and 20-second deadline: PASS
-- Protected component checksums: PASS
+## Safety behavior
 
-Total Python regression tests: 17
-Passed: 17
-Failed: 0
-Skipped: 0
-
-The complete regression suite passed on native macOS.
-No Git commit or push was performed during testing.
-
-Fresh Debian 12 VPS installation and live deployment acceptance
-remain outstanding.
+`bootstrap.sh` is a local launcher; it does not download or pipe remote code into a root shell. It delegates to the existing installer. The installer refuses existing managed paths and units and independently configured Nginx. Pre9 deliberately does not provide an in-place replace or uninstall operation. Use a fresh Debian 12 host and take a provider snapshot first.

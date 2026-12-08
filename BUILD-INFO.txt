@@ -1,13 +1,11 @@
-Release: v0.1.0-pre8.2
-Theme: Final verification and subscription regression coverage
-Source baseline: vpn-install-script-v0.1.0-pre8.1.zip (final verification revision)
-Source ZIP SHA-256: 5a373a8abb7a7172810542c57dcaf0396bad1dd59ff4f1a20e352bc890e9f8d9
-Target: Debian 12 amd64 with systemd
-Xray: v26.10.31
-sing-box: v1.14.4
-acme.sh: 3.1.7 (domain mode, independently verified archive digest required)
-Mihomo REALITY ML-KEM: support-x25519mlkem768=true
-Profile counts per deployment: Mihomo 8, Shadowrocket 8, v2rayNG 5
-REALITY probe: OpenSSL TLS 1.3, chain and hostname verification, h2 ALPN
-Probe deadline: 20 seconds via Python 3 subprocess
-See TEST-REPORT.md for platform coverage.
+Release: v0.1.0-pre9
+Baseline: supplied vpn-install-script-v0.1.0-pre8.2 archive
+Baseline archive SHA-256: 6a56d5a73d1723ef764e4eadc10576a14f5eac39e5084e91b02310c26c82236d
+Target OS: Debian 12 amd64 with systemd
+Xray: v26.10.31 (existing pinned installer retained)
+sing-box: v1.14.4 (existing pinned installer retained)
+acme.sh: 3.1.7 (domain mode; independently verified SHA-256 input required)
+New entry points: bootstrap.sh, /usr/local/bin/vpnctl (with private vpnctl-info.py helper)
+Scope: local bootstrap + operational CLI and credential/config/port inspection; no in-place destructive replacement
+Deployment port preset: RackNerd legacy profile (REALITY 443, XHTTP 8443, AnyTLS 2053, Hysteria2 8444, TUIC 8445, Shadowsocks 8388, Trojan 8446, VMess 8447, subscription 8448, loopback fallback 9443)
+Security hardening: vpnctl inspection enforces privileged ownership, exact 0600 files, 0700 secrets directory and symlink refusal.
