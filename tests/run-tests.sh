@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+export PYTHONDONTWRITEBYTECODE=1
+
+for program in qrencode zbarimg; do
+  if ! command -v "$program" >/dev/null; then
+    printf 'Full regression suite requires %s on PATH.\n' "$program" >&2
+    exit 1
+  fi
+done
+
+if ! command -v git >/dev/null; then
+  printf 'SKIP: git diff --check (Git is unavailable).\n'
+elif [[ "$(git rev-parse --is-inside-work-tree 2>/dev/null)" == true ]]; then
+  git diff --check -- .
+  printf 'PASS: git diff --check\n'
+else
+  printf 'SKIP: git diff --check (source is outside a Git working tree).\n'
+fi
+
+bash -n install.sh
+for script in lib/*.sh scripts/*.sh tests/*.sh; do
+  bash -n "$script"
+done
+python3 - <<'PY'
+from pathlib import Path
+
+paths = [*Path('scripts').glob('*.py'), Path('scripts/vpn-sub'),
+         *Path('tests').glob('*.py')]
+for path in paths:
+    compile(path.read_bytes(), str(path), 'exec')
+print(f'Python syntax passed for {len(paths)} files.')
+PY
+for test in tests/test-*.py; do
+  printf 'Running %s\n' "$test"
+  python3 -u "$test"
+done
+for test in tests/test-*.sh; do
+  printf 'Running %s\n' "$test"
+  bash "$test"
+done

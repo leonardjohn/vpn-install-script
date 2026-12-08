@@ -62,6 +62,9 @@ def verify(candidate, cfg, ca):
             ip = cfg['SERVER_ADDRESS']
             required = {f'IP Address:{ip}'}
             identities = [('ip', ip)]
+            if cfg.get('TLS_CERT_HOST'):
+                required.add('DNS:' + cfg['TLS_CERT_HOST'])
+                identities.append(('hostname', cfg['TLS_CERT_HOST']))
         if not required <= san:
             raise ValueError('Missing required certificate SAN')
         args = ['openssl', 'verify', '-purpose', 'sslserver',
@@ -223,12 +226,15 @@ def ipv4_cert(cfg, source, initial):
     with tempfile.TemporaryDirectory(dir=STATE) as directory:
         temp = Path(directory)
         req, ext = temp / 'leaf.csr', temp / 'leaf.ext'
+        san = 'IP:' + cfg['SERVER_ADDRESS']
+        if cfg.get('TLS_CERT_HOST'):
+            san += ',DNS:' + cfg['TLS_CERT_HOST']
         ext.write_text('basicConstraints=critical,CA:FALSE\n'
                        'keyUsage=critical,digitalSignature\n'
                        'extendedKeyUsage=serverAuth\n'
                        'subjectKeyIdentifier=hash\n'
                        'authorityKeyIdentifier=keyid,issuer\n'
-                       'subjectAltName=IP:' + cfg['SERVER_ADDRESS'] + '\n')
+                       'subjectAltName=' + san + '\n')
         run('openssl', 'req', '-new', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256',
             '-noenc', '-subj', '/CN=VPN Toolkit IPv4', '-keyout', temp / 'private.key', '-out', req)
         run('openssl', 'x509', '-req', '-in', req, '-CA', ca, '-CAkey', key,

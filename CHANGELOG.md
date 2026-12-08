@@ -1,3 +1,25 @@
+# v0.1.0-pre8.2
+
+- Expanded subscription regression coverage to all six interactive menu choices, all three subscription URLs in both address modes, protocol QR decoding, complete exports, private permissions and collision protection.
+- Added a Git whitespace check for working trees and explicit skip diagnostics for Git-free or extracted source.
+- Clarified the IPv4 certificate changes introduced in pre8. IPv4 leaf certificates retain the IP SAN and may include a TLS_CERT_HOST DNS SAN. Certificate verification checks both identities when the hostname is configured.
+- Retained the existing certificate automation and the verified 20-second REALITY probe.
+
+# v0.1.0-pre8.1
+
+- Replaced the REALITY probe's GNU timeout dependency with Python subprocess deadline handling. A stalled handshake now reports a 20-second timeout. TLS 1.3, chain and SNI hostname verification, and HTTP/2 ALPN remain mandatory.
+- Added a regression runner that checks and executes each source file with its own interpreter.
+- Added coverage for a trusted certificate, wrong hostname, untrusted chain, incompatible or missing ALPN, and a stalled target with no timeout utility on PATH.
+- Final verification requires both QR tools, adds bounded interactive fixture diagnostics and explicitly rejects TLS 1.2-only targets in regression coverage.
+
+# v0.1.0-pre8
+
+- Added guided domain and public IPv4 installation with explicit REALITY SNI, target and certificate identity prompts. Retained unattended configuration-file installation.
+- Added `vpn-sub` with HTTPS subscription URLs, per-protocol links, terminal and PNG QR codes, and private client exports using existing deployment credentials.
+- Added optional DNS identity for VPN TLS on the IPv4 private CA leaf. HTTPS subscriptions in IPv4 mode continue to use the required IP SAN.
+- Added regression tests for both install configurations, TLS 1.3 and HTTP/2 target checks, QR decoding and export permissions.
+- Retained all eight protocols, pinned binaries, certificate automation, Mihomo REALITY ML-KEM and the persistent congestion-control options.
+
 # v0.1.0-pre7
 
 Base commit: `024ff3bdcad80f39707d9afc45b7ca3ca0f29fd1`.

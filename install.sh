@@ -5,24 +5,28 @@ HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/lib/common.sh"
 
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
-  echo 'Usage: sudo bash install.sh --config /path/to/server.env'
+  echo 'Usage: sudo bash install.sh [--config /path/to/server.env]'
   exit 0
 fi
-[[ $# == 2 && $1 == --config && -f $2 ]] || die 'Specify --config with an existing file.'
+if (( $# == 0 )); then
+  [[ -t 0 && -t 1 ]] || die 'Interactive installation requires a terminal. Use --config for automation.'
+else
+  [[ $# == 2 && $1 == --config && -f $2 ]] || die 'Specify --config with an existing file.'
+fi
 need_root
 [[ "$(. /etc/os-release; echo "$ID:$VERSION_ID")" == debian:12 ]] || die 'Only Debian 12 is supported.'
 [[ "$(dpkg --print-architecture)" == amd64 ]] || die 'Only amd64 is supported.'
 systemctl show-environment >/dev/null || die 'A running systemd instance is required.'
 exec 9>/run/lock/vpn-deploy-install.lock
 flock -n 9 || die 'Another toolkit installation is running.'
-CONFIG="$(realpath -- "$2")"
+SUB_COMMAND=/usr/local/bin/vpn-sub
 STATE=/etc/vpn-deploy
 TLS=/etc/ssl/vpn
 NGINX=/etc/nginx/conf.d/vpn-deploy.conf
 UNITS=/etc/systemd/system
 SERVICES=(xray sing-box nginx)
 paths=("$STATE" "$TLS" "$NGINX" "$UNITS/xray.service" "$UNITS/sing-box.service"
-       "$UNITS/vpn-cert-renew.service" "$UNITS/vpn-cert-renew.timer")
+       "$UNITS/vpn-cert-renew.service" "$UNITS/vpn-cert-renew.timer" "$SUB_COMMAND")
 for path in "${paths[@]}"; do
   [[ ! -e "$path" && ! -L "$path" ]] || die "Existing deployment path: $path"
 done
@@ -49,7 +53,11 @@ export DEBIAN_FRONTEND=noninteractive
 command -v python3 >/dev/null || { apt-get update; apt-get install -y python3; }
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
-install -m 0600 "$CONFIG" "$tmp/server.env"
+if (( $# == 0 )); then
+  python3 "$HERE/scripts/interactive-install.py" "$tmp/server.env"
+else
+  install -m 0600 "$2" "$tmp/server.env"
+fi
 CONFIG="$tmp/server.env"
 python3 "$HERE/scripts/validate-server-config.py" "$CONFIG"
 value() {
@@ -68,10 +76,7 @@ if [[ "$mode" == domain ]]; then
   [[ "$(value ACME_SHA256)" =~ ^[a-fA-F0-9]{64}$ ]] || die 'Set ACME_SHA256 for the pinned upstream tarball.'
 fi
 if [[ "$target" != 127.0.0.1:* ]]; then
-  timeout 20 openssl s_client -connect "$target" -servername "$sni" -verify_hostname "$sni" \
-    -verify_return_error -tls1_3 -alpn h2 < /dev/null >"$tmp/reality-tls" 2>&1 ||
-    die 'External REALITY target failed a verified TLS 1.3 handshake.'
-  grep -q '^ALPN protocol: h2$' "$tmp/reality-tls" || die 'External REALITY target must negotiate HTTP/2.'
+  bash "$HERE/scripts/check-reality-target.sh" "$target" "$sni"
 fi
 
 port_free tcp 80
@@ -100,7 +105,7 @@ fi
 # Install dependencies before creating managed state. Debian may start its
 # default Nginx service during package installation.
 apt-get update
-apt-get install -y ca-certificates curl unzip jq file openssl iproute2 socat nginx-common kmod
+apt-get install -y ca-certificates curl unzip jq file openssl iproute2 socat nginx-common kmod qrencode
 if (( ! existing )); then bash "$HERE/scripts/install-pinned-binaries.sh"; fi
 # Stop the Debian default service before applying the managed configuration.
 apt-get install -y nginx
@@ -116,7 +121,8 @@ rollback() {
     systemctl disable --now vpn-cert-renew.timer
     systemctl stop vpn-cert-renew.service
     systemctl disable --now "${SERVICES[@]}"
-    rm -f "$NGINX" "${paths[@]:3}"
+    rm -f "$NGINX" "${paths[@]:3:4}"
+    if [[ "$(readlink "$SUB_COMMAND")" == "$STATE/scripts/vpn-sub" ]]; then rm -f "$SUB_COMMAND"; fi
     if [[ -L "$tmp/default-site" ]]; then
       mv -T "$tmp/default-site" /etc/nginx/sites-enabled/default
     fi
@@ -143,7 +149,8 @@ install -d -m 0711 "$STATE"
 install -d -m 0700 "$STATE/scripts"
 install -d -m 0750 -g vpncert "$TLS" "$TLS/shared"
 install -m 0600 "$CONFIG" "$STATE/server.env"
-install -m 0600 "$HERE"/scripts/{certificates.py,config_reader.py,validate-server-config.py} "$STATE/scripts/"
+install -m 0600 "$HERE"/scripts/{certificates.py,config_reader.py,validate-server-config.py,render_subscriptions.py} "$STATE/scripts/"
+install -m 0700 "$HERE/scripts/vpn-sub" "$STATE/scripts/vpn-sub"
 for name in fullchain.pem private.key; do ln -s "current/$name" "$TLS/shared/$name"; done
 python3 "$STATE/scripts/certificates.py" initial
 
@@ -242,13 +249,12 @@ bash "$HERE/scripts/network-optimization.sh" apply "$network_mode" "$network_bac
 if [[ -d "$network_backup" ]]; then cp -a "$network_backup" "$STATE/network-backup"; fi
 systemctl enable --now nginx
 if [[ "$target" == 127.0.0.1:* ]]; then
-  timeout 15 openssl s_client -connect "$target" -servername "$sni" -verify_hostname "$sni" \
-    -verify_return_error -tls1_3 -alpn h2 < /dev/null >"$tmp/reality-tls" 2>&1
-  grep -q '^ALPN protocol: h2$' "$tmp/reality-tls"
+  bash "$HERE/scripts/check-reality-target.sh" "$target" "$sni"
 fi
 systemctl enable --now xray sing-box
 systemctl is-active --quiet xray && systemctl is-active --quiet sing-box || die 'VPN service failed to start.'
-printf '{"version":"0.1.0-pre7","address_mode":"%s","tcp_congestion_control":"%s"}\n' "$mode" "$network_mode" >"$STATE/state.json"
+printf '{"version":"0.1.0-pre8.2","address_mode":"%s","tcp_congestion_control":"%s"}\n' "$mode" "$network_mode" >"$STATE/state.json"
 systemctl enable --now vpn-cert-renew.timer
+ln -s "$STATE/scripts/vpn-sub" "$SUB_COMMAND"
 rm -f /var/lib/vpn-deploy-nginx-baseline
 log 'VPN services installed. Run the deployment acceptance checks in README-UPDATE.md.'

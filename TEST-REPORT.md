@@ -1,75 +1,55 @@
-# pre7 test report
-Source ZIP SHA256: 64cf5a3383a52c9c69c12ae5669507cf5e6c013459a4e2fdd186bdc559b2846a
-Base commit: 024ff3bdcad80f39707d9afc45b7ca3ca0f29fd1
-Environment: Debian 13 container, not target Debian 12 host.
-Executed: certificate suite 5/5; ML-KEM 1/1; installer metadata regression PASS; network suite 4/4 (both templates, missing/invalid modes, auto no-op, mocked explicit modes, conflict refusal and rollback); shell syntax PASS. No real host sysctl changes made. Pinned binary installer and lock hashes verified unchanged.
-User-reported GCP evidence from earlier deployment: manual persistent BBR survived reboot; 8/8 latency tests; REALITY 3 MB in 21.753231 seconds (~1.103 Mbps), versus pooled CUBIC ~0.097 Mbps. This is not a live test of the new module. Scheduled certificate check succeeded without reissuance.
-Pending: fresh Debian 12 live pre7 install, real module loading and rollback, failure injection across full installer, reboot persistence of new module, IPv4-only live acceptance, actual certificate renewal, sustained testing of every protocol. Conflict detection is conservative; explicit modes refuse existing managed files rather than adopting them. Abrupt power loss/SIGKILL recovery not guaranteed. No FQ replacement.
+# Test report for v0.1.0-pre8.2
 
+| Environment | Python executed | Passed | Failed | Skipped | Installer metadata |
+|---|---:|---:|---:|---:|---|
+| Debian 12.15 amd64 isolated userspace, Python 3.11.18, OpenSSL 3.0.22 | 17 | 17 | 0 | 0 | 3 passed |
+| Debian 13 amd64, Python 3.12.16, OpenSSL 3.5.9 | 17 | 17 | 0 | 0 | 3 passed |
+| macOS x86_64, Python 3.13.2, OpenSSL 4.1.0, qrencode 4.1.1, zbarimg 0.23.95 | 17 | 17 | 0 | 0 | 3 passed |
 
-## Cross-platform release candidate verification
+The Debian 12 run used extracted source and printed the explicit Git skip message. The Debian 13 run used a temporary Git working tree and passed `git diff --check`. A deliberate trailing-whitespace edit in that tree was detected and made the runner exit nonzero. No commits or tags were created.
 
-Regression-tested implementation commit:
-`1af3abaf19e62748cb50b9375042fc95d48970e8`
+## IPv4 certificate behavior
 
-### Test environments
+Pre8 intentionally changed `scripts/certificates.py` to keep the required public IPv4 address SAN and add a DNS SAN when `TLS_CERT_HOST` is configured. Verification requires the configured SANs to appear in the leaf and validates the certificate chain and IP identity. With `TLS_CERT_HOST` set, verification also checks that hostname with OpenSSL. The regression issues a leaf with both identities and rejects a different hostname. The certificate automation in pre8.2 is byte-identical to the pre8.1 and pre8 versions and retains this intentional change relative to pre7.
 
-- macOS x86_64:
-  Python 3.13.2, OpenSSL 4.1.0, Bash 3.2.57.
-- Google Cloud Debian 12 amd64:
-  Python 3.11.2, OpenSSL 3.0.22, Bash 5.2.15, jq 1.6.
+## Regression coverage
 
-### Actual regression results
+- The interactive subscription menu covers exit, URLs, links, terminal QR, PNG QR, and full export. URL assertions cover all three clients in domain and IPv4 modes. Tests check protocol QR payloads, both complete exports, private directory and file modes, and refusal to overwrite existing directories, regular files, or live and dangling symlinks.
+- Both Debian runs used real qrencode 4.1.1 and zbarimg. Debian 12 used zbarimg 0.23.92 and Debian 13 used 0.23.93. Each run decoded 26 QR payloads across the menu and command-line tests, with zero Python skips. The runner requires both QR tools.
+- The REALITY probe ran with only OpenSSL and Python on its test PATH. It accepted the trusted TLS 1.3 and HTTP/2 case, and rejected TLS 1.2-only, wrong hostname, untrusted chain, and incompatible or absent ALPN. A stalled endpoint exercised the production 20-second deadline.
+- The pinned binary installer, binary lock file, network optimization, REALITY probe and subscription implementation match the pre8.1 baseline byte for byte. Interactive installation, certificate renewal and rollback fixtures also passed.
 
-| Test suite | macOS | Debian 12 |
-|---|---|---|
-| Certificate automation | 5/5 PASS | 5/5 PASS |
-| Mihomo ML-KEM | 1/1 PASS | 1/1 PASS |
-| Network optimization | 4/4 PASS | 4/4 PASS |
-| Binary installer metadata | PASS | PASS |
-| Shell syntax | PASS | PASS |
-| Git whitespace validation | PASS | PASS |
-| Installer CLI help | PASS | PASS |
-| Protected component checksums | PASS | PASS |
+Run `bash tests/run-tests.sh` from the source directory with Python 3, OpenSSL, jq, qrencode and zbarimg. A live Debian 12 systemd deployment, live Cloudflare operations and client interoperability remain unverified.
 
-Total Python regression test executions: 20.
-Failed Python tests: 0.
+## Native macOS pre8.2 regression verification
 
-The network optimization tests use simulated system commands
-and temporary configuration directories.
+Environment:
+- macOS x86_64
+- Python 3.13.2
+- OpenSSL 4.1.0
+- qrencode 4.1.1
+- zbarimg 0.23.95
+- jq 1.7.1
 
-### Existing GCP deployment preservation
+Actual regression results:
+- Certificate automation: 5/5 PASS
+- Mihomo ML-KEM: 1/1 PASS
+- Network optimization: 4/4 PASS
+- Pre8 interactive installation and subscription management: 7/7 PASS
+- Installer metadata regression: PASS
+- Python syntax: 14 files PASS
+- Git whitespace validation: PASS
+- QR generation and decoding: PASS
+- REALITY TLS 1.3 probe and 20-second deadline: PASS
+- Protected component checksums: PASS
 
-Before and after regression testing:
+Total Python regression tests: 17
+Passed: 17
+Failed: 0
+Skipped: 0
 
-- TCP congestion control: bbr.
-- Default queue discipline: fq_codel.
-- Xray: active.
-- sing-box: active.
-- nginx: active.
-- vpn-cert-renew.timer: active.
-- Source working tree: clean.
+The complete regression suite passed on native macOS.
+No Git commit or push was performed during testing.
 
-No production VPN reinstallation, reboot or network
-configuration changes were performed.
-
-### Previously verified operational evidence
-
-Manual BBR configuration on GCP was verified through
-comparative throughput testing and a successful reboot.
-
-This operational evidence supports the optimization choice
-but does not constitute live validation of the new
-automated pre7 network optimization module.
-
-### Outstanding validation
-
-- Fresh end-to-end pre7 installation on Debian 12.
-- Automated BBR application on a real host.
-- Automated persistence after reboot.
-- Real-host installer failure and rollback.
-- Full idempotency of explicit network optimization modes.
-- Live IPv4-only deployment.
-- Actual certificate renewal and redeployment.
-
-Release classification: pre-release.
+Fresh Debian 12 VPS installation and live deployment acceptance
+remain outstanding.

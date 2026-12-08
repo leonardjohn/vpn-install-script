@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Read deployed subscription credentials and generate private client exports."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+from config_reader import parse_env
+from render_subscriptions import PROTOCOLS, PROFILES, render
+
+STATE = Path('/etc/vpn-deploy')
+
+
+def export(path, files):
+    # Require a fresh directory, leaving existing files and symlinks alone.
+    if not path.name or path.name in ('.', '..'):
+        raise ValueError('Export requires a new directory name')
+    parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        perms = os.fstat(parent)
+        if perms.st_uid != os.geteuid() or perms.st_mode & 0o022:
+            raise PermissionError('Export parent must be owned by the caller and private to writes')
+        os.mkdir(path.name, mode=0o700, dir_fd=parent)
+        try:
+            destination = os.open(path.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                                  dir_fd=parent)
+            try:
+                for name, contents in files.items():
+                    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600,
+                                 dir_fd=destination)
+                    with os.fdopen(fd, 'wb') as file:
+                        file.write(contents)
+            except BaseException:
+                for name in os.listdir(destination):
+                    os.unlink(name, dir_fd=destination)
+                raise
+            finally:
+                os.close(destination)
+        except BaseException:
+            os.rmdir(path.name, dir_fd=parent)
+            raise
+    finally:
+        os.close(parent)
+
+
+def qr(payload, kind):
+    return subprocess.run(
+        ['qrencode', '-t', kind, '-m', '4', '-s', '6', '-o', '-'],
+        input=payload.encode(), check=True, stdout=subprocess.PIPE,
+    ).stdout
+
+
+def subscriptions(config, credentials):
+    token = credentials['subscription_token']
+    if not re.fullmatch(r'[0-9a-f]{64}', token):
+        raise ValueError('Invalid deployed subscription token')
+    host = (config['SUBSCRIPTION_HOST'] if config['ADDRESS_MODE'] == 'domain'
+            else config['SERVER_ADDRESS'])
+    port = int(config['SUBSCRIPTION_PORT'])
+    return {client: f'https://{host}:{port}/{token}/{profile}'
+            for client, profile in PROFILES.items()}
+
+
+def main(argv=None, state=STATE):
+    parser = argparse.ArgumentParser(description=__doc__)
+    selector = [*PROFILES, *PROTOCOLS]
+    commands = parser.add_subparsers(dest='command')
+    commands.add_parser('urls')
+    commands.add_parser('links').add_argument('protocol', nargs='?', choices=PROTOCOLS)
+    terminal = commands.add_parser('qr')
+    terminal.add_argument('item', choices=selector)
+    png = commands.add_parser('png')
+    png.add_argument('item', choices=selector)
+    png.add_argument('directory', type=Path, help='New private directory for the PNG')
+    bundle = commands.add_parser('export')
+    bundle.add_argument('directory', type=Path, help='New private directory for the bundle')
+    bundle.add_argument('--qr', action='store_true', help='Include PNG QR codes')
+    args = parser.parse_args(argv)
+    if args.command is None:
+        if not sys.stdin.isatty():
+            parser.error('choose a command or run from a terminal')
+        print('1. Subscription URLs\n2. Protocol links\n3. Terminal QR\n'
+              '4. PNG QR\n5. Export profiles and PNGs\n0. Exit', file=sys.stderr)
+        choice = input('Choice: ').strip()
+        commands_for_choice = {'1': 'urls', '2': 'links', '3': 'qr', '4': 'png', '5': 'export'}
+        if choice == '0':
+            return
+        if choice not in commands_for_choice:
+            parser.error('invalid menu choice')
+        arguments = [commands_for_choice[choice]]
+        if choice in ('3', '4'):
+            print('Items: ' + ', '.join(selector), file=sys.stderr)
+            arguments.append(input('Item: ').strip())
+        if choice in ('4', '5'):
+            arguments.extend(['--', input('New export directory: ').strip()])
+        if choice == '5':
+            arguments.insert(1, '--qr')
+        return main(arguments, state)
+
+    config = parse_env(state / 'server.env')
+    credentials = json.loads((state / 'secrets/credentials.json').read_text())
+    urls = subscriptions(config, credentials)
+    if args.command == 'urls':
+        for key, value in urls.items():
+            print(f'{key}\t{value}')
+        return
+    with tempfile.TemporaryDirectory() as directory:
+        rendered = Path(directory)
+        render(config, credentials, rendered)
+        profiles = {name: (rendered / name).read_bytes() for name in PROFILES.values()}
+    links = dict(zip(PROTOCOLS, profiles['shadowrocket.txt'].decode().splitlines(), strict=True))
+    items = {**urls, **links}
+
+    if args.command == 'links':
+        for key in ([args.protocol] if args.protocol else links):
+            print(f'{key}\t{links[key]}')
+    elif args.command == 'qr':
+        sys.stdout.buffer.write(qr(items[args.item], 'UTF8'))
+    elif args.command == 'png':
+        export(args.directory, {args.item + '.png': qr(items[args.item], 'PNG')})
+    else:
+        files = {**profiles, 'subscription-urls.txt': ('\n'.join(urls.values()) + '\n').encode()}
+        if config['ADDRESS_MODE'] == 'ipv4':
+            files['ipv4-ca.pem'] = (state / 'ipv4-ca.pem').read_bytes()
+        if args.qr:
+            files.update({name + '.png': qr(value, 'PNG') for name, value in items.items()})
+        export(args.directory, files)
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError, EOFError) as error:
+        # Avoid printing exceptions that might contain credential material.
+        sys.exit(f'vpn-sub failed ({type(error).__name__}). Check deployment access, export path and qrencode.')

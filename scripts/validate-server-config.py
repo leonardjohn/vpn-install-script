@@ -62,8 +62,10 @@ if mode == 'domain':
 else:
     try: ipaddress.IPv4Address(get('SERVER_ADDRESS'))
     except ValueError: raise SystemExit('ERROR: ipv4 mode requires a valid IPv4 SERVER_ADDRESS')
-    if get('BASE_DOMAIN') or get('TLS_CERT_HOST') or get('SUBSCRIPTION_HOST') or get('ACME_EMAIL'):
-        raise SystemExit('ERROR: in ipv4 mode BASE_DOMAIN, TLS_CERT_HOST, SUBSCRIPTION_HOST and ACME_EMAIL must be empty in this release')
+    if get('BASE_DOMAIN') or get('SUBSCRIPTION_HOST') or get('ACME_EMAIL'):
+        raise SystemExit('ERROR: in ipv4 mode BASE_DOMAIN, SUBSCRIPTION_HOST and ACME_EMAIL must be empty')
+    if get('TLS_CERT_HOST') and not hostname(get('TLS_CERT_HOST')):
+        raise SystemExit('ERROR: optional IPv4-mode TLS_CERT_HOST must be a DNS hostname')
     if get('TLS_CERT_MODE') != 'private_ca': raise SystemExit('ERROR: ipv4 mode requires TLS_CERT_MODE=private_ca')
 if not hostname(get('REALITY_SNI')): raise SystemExit('ERROR: REALITY_SNI must be a hostname, never an IP or URL')
 host, sep, number = get('REALITY_TARGET').rpartition(':')
