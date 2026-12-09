@@ -1,4 +1,4 @@
-# VPN Deployment Toolkit v0.1.0-pre8.2
+# VPN Deployment Toolkit v0.1.0-pre9.1 candidate
 
 This preview integrates certificate issuance and renewal with a fresh Debian 12 amd64 deployment. RackNerd can reuse the previously installed Xray 26.10.31 and sing-box 1.14.4 executables when both are at their pinned paths and report the pinned versions. The original pinned installer runs when both binaries are absent. See [TEST-REPORT.md](TEST-REPORT.md) for the scope of local verification.
 
@@ -7,6 +7,53 @@ This preview integrates certificate issuance and renewal with a fresh Debian 12 
 The REALITY probe uses Python 3 to enforce a 20-second deadline on OpenSSL. The probe requires TLS 1.3, a trusted chain, a certificate valid for the supplied SNI hostname, and HTTP/2 ALPN. A stalled target reports a timeout separately from a TLS failure. GNU coreutils is unnecessary.
 
 Run the suite with `bash tests/run-tests.sh` from the extracted source directory. It checks shell scripts with Bash and Python entry points with Python. For macOS testing, make sure `openssl` on `PATH` is an OpenSSL build that supports TLS 1.3, `-verify_hostname` and `-verify_return_error`. The full suite also uses jq, qrencode and zbarimg. The runner fails early if a QR tool is missing. It checks Git working-tree changes for whitespace errors when Git is available and prints a skip message for source archives outside Git. The REALITY timeout regression announces its expected 20-second wait. See [TEST-REPORT.md](TEST-REPORT.md) for platform results.
+
+## One-command remote installation (pre9.1 candidate)
+
+After this source change has been committed and pushed, obtain the full 40-character
+commit SHA (`COMMIT`) and run this single command on a fresh Debian 12 amd64 VPS:
+
+```bash
+sudo bash -o pipefail -c 'curl --fail --silent --show-error --location --proto "=https" --tlsv1.2 "https://raw.githubusercontent.com/leonardjohn/vpn-install-script/COMMIT/bootstrap.sh" | bash -s -- --remote-commit COMMIT'
+```
+
+Replace **both** occurrences of `COMMIT` with the same full commit SHA. Do not use
+`main`, a branch name, or a mutable tag in the URL. The raw bootstrap and the
+source archive are both fetched using that immutable commit. The bootstrap checks
+the Debian release, architecture and systemd, downloads the commit-addressed
+GitHub codeload ZIP over HTTPS, checks ZIP integrity, rejects unsafe archive
+members (absolute paths, traversal, backslashes, symlinks, special files,
+duplicates, encrypted entries and excessive expanded size), and only then runs
+the existing `install.sh`. The bootstrap reattaches stdin to `/dev/tty` so the
+guided configuration prompts remain interactive when the script is piped to
+Bash. Missing bootstrap utilities are installed through Debian APT.
+
+The source archive is not authenticated by a checksum stored inside itself:
+that would create a self-referential checksum. Instead, the full Git commit SHA
+is the immutable source identifier used by both GitHub URLs; HTTPS protects
+transport, and ZIP CRC plus strict member validation detects archive corruption
+and unsafe extraction. For higher-assurance deployments, review the commit and
+release contents before running the command. The bootstrap does not disable TLS
+verification, use a mutable branch, or execute an unpinned `latest` download.
+
+Optional unattended configuration (the file must already exist on the VPS and
+must not be a symlink):
+
+```bash
+sudo bash -o pipefail -c 'curl --fail --silent --show-error --location --proto "=https" --tlsv1.2 "https://raw.githubusercontent.com/leonardjohn/vpn-install-script/COMMIT/bootstrap.sh" | bash -s -- --remote-commit COMMIT --config /root/server.env'
+```
+
+Read-only preflight:
+
+```bash
+sudo bash -o pipefail -c 'curl --fail --silent --show-error --location --proto "=https" --tlsv1.2 "https://raw.githubusercontent.com/leonardjohn/vpn-install-script/COMMIT/bootstrap.sh" | bash -s -- --remote-commit COMMIT --preflight'
+```
+
+This remains a fresh-install workflow. Existing managed VPN paths, units,
+binaries, or independent Nginx configurations are not overwritten. Take a
+provider snapshot first. Keep the SSH session open and ensure console recovery
+is available. The installer retains its existing rollback scope and does not
+change SSH or firewall configuration.
 
 ## Set up the deployment with bootstrap (pre9)
 

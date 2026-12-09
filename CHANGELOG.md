@@ -63,3 +63,15 @@ Optional `TCP_CONGESTION_CONTROL=auto|bbr|cubic` (default auto, no changes). Exp
 - Installer now collision-checks, privately installs, symlinks, and rollback-cleans `vpnctl`; its inspection helper is installed root-only under the deployment state directory.
 - Preserved the pre8.2 certificate automation, REALITY probe requirements, subscription management and pinned Xray/sing-box installer.
 - Explicitly documents that bootstrap is for fresh hosts and refuses in-place replacement of existing managed deployments.
+
+## v0.1.0-pre9.1 candidate — secure one-command bootstrap
+
+- Extended `bootstrap.sh` to support local extracted-release use and remote mode pinned to a full immutable Git commit.
+- Added HTTPS-only retrieval of the source archive for that exact commit.
+- Added ZIP integrity and strict archive-member validation before extraction; rejects path traversal, absolute paths, symlinks, special/encrypted files, duplicate entries and excessive expanded sizes.
+- Reattached piped bootstrap input to `/dev/tty` so interactive setup remains available.
+- Kept `install.sh` as the deployment engine and preserved its existing refusal to overwrite managed deployments.
+- Added remote bootstrap regression checks and documented the commit-pinned command.
+- This is a candidate source package; a final remote command requires the full commit SHA created after these changes are committed and pushed.
+
+- Added narrowly scoped adoption of an already-installed Debian `nginx-common` package left by a cleaned legacy deployment. Adoption requires pristine dpkg-verified package files, a stopped/disabled service, empty custom-site directories, and the stock default-site symlink; otherwise installation refuses to proceed.

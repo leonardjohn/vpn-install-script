@@ -39,6 +39,32 @@ done
   die 'Existing renewal timer.'
 if command -v apache2 >/dev/null; then die 'Existing Apache installation detected.'; fi
 if command -v nginx >/dev/null; then
+  # A prior pre6 deployment may have left the Debian Nginx package installed
+  # after its VPN site was removed. Adopt it only if package files are pristine,
+  # the service is stopped/disabled, and no non-default site configuration exists.
+  if [[ ! -f /var/lib/vpn-deploy-nginx-baseline ]]; then
+    [[ -f /etc/nginx/nginx.conf && -f /etc/nginx/sites-available/default &&
+       -d /etc/nginx/conf.d && -d /etc/nginx/sites-enabled ]] ||
+      die 'Nginx is present but its Debian package layout is incomplete; inspect it manually.'
+    [[ "$(dpkg-query -W -f='${Status}' nginx-common 2>/dev/null || true)" == 'install ok installed' ]] ||
+      die 'Nginx is not an installed Debian nginx-common package; refusing adoption.'
+    dpkg -V nginx-common >/dev/null 2>&1 ||
+      die 'Debian Nginx package files have been modified; refusing automatic adoption.'
+    ! systemctl is-active --quiet nginx && ! systemctl is-enabled --quiet nginx ||
+      die 'Existing Nginx service must be stopped and disabled before adoption.'
+    [[ -z "$(find /etc/nginx/conf.d -mindepth 1 -print -quit)" &&
+       -z "$(find /etc/nginx/sites-enabled -mindepth 1 ! -name default -print -quit)" ]] ||
+      die 'Existing Nginx site configuration detected; refusing automatic adoption.'
+    if [[ -L /etc/nginx/sites-enabled/default ]]; then
+      [[ "$(readlink -f /etc/nginx/sites-enabled/default)" == /etc/nginx/sites-available/default ]] ||
+        die 'Nginx default-site link points outside the Debian package default; refusing adoption.'
+    elif [[ -e /etc/nginx/sites-enabled/default ]]; then
+      die 'Nginx default-site entry is not the Debian package symlink; refusing adoption.'
+    fi
+    sha256sum /etc/nginx/nginx.conf /etc/nginx/sites-available/default > /var/lib/vpn-deploy-nginx-baseline
+    chmod 0600 /var/lib/vpn-deploy-nginx-baseline
+    echo 'Adopted pristine, disabled Debian Nginx package baseline.'
+  fi
   [[ -f /var/lib/vpn-deploy-nginx-baseline ]] &&
     sha256sum --status -c /var/lib/vpn-deploy-nginx-baseline &&
     ! systemctl is-active --quiet nginx &&
