@@ -19,6 +19,7 @@ else
   printf 'SKIP: git diff --check (source is outside a Git working tree).\n'
 fi
 
+if [[ -f bootstrap.sh ]]; then bash -n bootstrap.sh; fi
 bash -n install.sh
 for script in lib/*.sh scripts/*.sh tests/*.sh; do
   bash -n "$script"
@@ -37,6 +38,10 @@ for test in tests/test-*.py; do
   python3 -u "$test"
 done
 for test in tests/test-*.sh; do
+  if [[ "$test" == tests/test-bootstrap.sh && ! -f bootstrap.sh ]]; then
+    printf 'SKIP: %s (standalone bootstrap is absent from installation payload).\n' "$test"
+    continue
+  fi
   printf 'Running %s\n' "$test"
   bash "$test"
 done

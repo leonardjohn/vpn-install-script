@@ -1,75 +1,24 @@
-# VPN Deployment Toolkit v0.1.0-pre9.1 candidate
+# VPN Deployment Toolkit v0.1.0-pre9.2
 
-This preview integrates certificate issuance and renewal with a fresh Debian 12 amd64 deployment. RackNerd can reuse the previously installed Xray 26.10.31 and sing-box 1.14.4 executables when both are at their pinned paths and report the pinned versions. The original pinned installer runs when both binaries are absent. See [TEST-REPORT.md](TEST-REPORT.md) for the scope of local verification.
+Fresh-install toolkit for Debian 12 amd64 with systemd. The pre9.2 release improves the RackNerd installation path: when run as root on the established RackNerd host and the retained Cloudflare token file passes strict ownership, permission and format checks, it applies the known `btphost.com` hostnames and RackNerd port profile automatically. It does not ask for the DNS zone, hostnames, REALITY SNI, ACME email or ACME archive checksum. The ACME archive digest is pinned in code and verified automatically.
 
-## REALITY probe and regression tests
+## One-command installation
 
-The REALITY probe uses Python 3 to enforce a 20-second deadline on OpenSSL. The probe requires TLS 1.3, a trusted chain, a certificate valid for the supplied SNI hostname, and HTTP/2 ALPN. A stalled target reports a timeout separately from a TLS failure. GNU coreutils is unnecessary.
-
-Run the suite with `bash tests/run-tests.sh` from the extracted source directory. It checks shell scripts with Bash and Python entry points with Python. For macOS testing, make sure `openssl` on `PATH` is an OpenSSL build that supports TLS 1.3, `-verify_hostname` and `-verify_return_error`. The full suite also uses jq, qrencode and zbarimg. The runner fails early if a QR tool is missing. It checks Git working-tree changes for whitespace errors when Git is available and prints a skip message for source archives outside Git. The REALITY timeout regression announces its expected 20-second wait. See [TEST-REPORT.md](TEST-REPORT.md) for platform results.
-
-## One-command remote installation (pre9.1 candidate)
-
-After this source change has been committed and pushed, obtain the full 40-character
-commit SHA (`COMMIT`) and run this single command on a fresh Debian 12 amd64 VPS:
+Run this command as `root` on the configured RackNerd VPS:
 
 ```bash
-sudo bash -o pipefail -c 'curl --fail --silent --show-error --location --proto "=https" --tlsv1.2 "https://raw.githubusercontent.com/leonardjohn/vpn-install-script/COMMIT/bootstrap.sh" | bash -s -- --remote-commit COMMIT'
+curl -fsSL --proto '=https' --tlsv1.2 https://raw.githubusercontent.com/leonardjohn/vpn-install-script/v0.1.0-pre9.2/bootstrap.sh | bash
 ```
 
-Replace **both** occurrences of `COMMIT` with the same full commit SHA. Do not use
-`main`, a branch name, or a mutable tag in the URL. The raw bootstrap and the
-source archive are both fetched using that immutable commit. The bootstrap checks
-the Debian release, architecture and systemd, downloads the commit-addressed
-GitHub codeload ZIP over HTTPS, checks ZIP integrity, rejects unsafe archive
-members (absolute paths, traversal, backslashes, symlinks, special files,
-duplicates, encrypted entries and excessive expanded size), and only then runs
-the existing `install.sh`. The bootstrap reattaches stdin to `/dev/tty` so the
-guided configuration prompts remain interactive when the script is piped to
-Bash. Missing bootstrap utilities are installed through Debian APT.
+The URL uses the version-specific `v0.1.0-pre9.2` tag, not the moving `main` branch. The bootstrap downloads the matching release payload over HTTPS, verifies its pinned SHA-256, rejects unsafe ZIP paths and file types, and only then starts the installer. The installer performs its own host, package, service, port, configuration, Cloudflare API and certificate checks. No check is skipped to make the command shorter.
 
-The source archive is not authenticated by a checksum stored inside itself:
-that would create a self-referential checksum. Instead, the full Git commit SHA
-is the immutable source identifier used by both GitHub URLs; HTTPS protects
-transport, and ZIP CRC plus strict member validation detects archive corruption
-and unsafe extraction. For higher-assurance deployments, review the commit and
-release contents before running the command. The bootstrap does not disable TLS
-verification, use a mutable branch, or execute an unpinned `latest` download.
+The RackNerd preset is selected only when the host identity is `racknerd-82e5e47` (or `VPN_INSTALL_PRESET=racknerd` is explicitly set) and `/root/.secrets/cloudflare/acme.env` is a root-owned, mode-0600 regular non-symlink file containing a syntactically valid `CF_Token`. The installer still validates the token and zone permissions against Cloudflare before requesting a certificate. If those conditions are not met, the installer does not silently assume the preset is safe; use a terminal and the guided configuration or supply a protected `server.env`.
 
-Optional unattended configuration (the file must already exist on the VPS and
-must not be a symlink):
+The one-command bootstrap requires root. When already logged in as root, do not prefix it with `sudo`. For a non-root shell, run it through `sudo bash` using a downloaded bootstrap file so the privilege boundary is explicit.
 
-```bash
-sudo bash -o pipefail -c 'curl --fail --silent --show-error --location --proto "=https" --tlsv1.2 "https://raw.githubusercontent.com/leonardjohn/vpn-install-script/COMMIT/bootstrap.sh" | bash -s -- --remote-commit COMMIT --config /root/server.env'
-```
+## Local source checkout modes
 
-Read-only preflight:
-
-```bash
-sudo bash -o pipefail -c 'curl --fail --silent --show-error --location --proto "=https" --tlsv1.2 "https://raw.githubusercontent.com/leonardjohn/vpn-install-script/COMMIT/bootstrap.sh" | bash -s -- --remote-commit COMMIT --preflight'
-```
-
-This remains a fresh-install workflow. Existing managed VPN paths, units,
-binaries, or independent Nginx configurations are not overwritten. Take a
-provider snapshot first. Keep the SSH session open and ensure console recovery
-is available. The installer retains its existing rollback scope and does not
-change SSH or firewall configuration.
-
-## Set up the deployment with bootstrap (pre9)
-
-After verifying and extracting the release ZIP on a fresh Debian 12 amd64 VPS, use the bootstrap entry point:
-
-```bash
-sudo bash bootstrap.sh
-```
-
-For unattended setup, pass a protected configuration file:
-
-```bash
-sudo bash bootstrap.sh --config /path/to/server.env
-```
-
-Run `sudo bash bootstrap.sh --preflight` first for a read-only server report. Bootstrap runs only the scripts in the extracted release; it does not pipe remote content into a root shell. It delegates to the existing installer, which refuses collisions with managed paths, units, or an independently configured Nginx installation. It is designed for a fresh host, not an in-place overwrite of an existing VPN deployment. Take a provider snapshot before installation.
+The Git source checkout also contains the standalone `bootstrap.sh` helper and its fixture tests. The release ZIP omits that script because it pins the ZIP digest and is distributed as a separate release asset. In a source checkout, `bash bootstrap.sh --preflight` runs the read-only host report, `bash bootstrap.sh --verify-only` verifies/extracts the remote payload, and `bash bootstrap.sh --config /path/to/server.env` installs from a protected config. `bash install.sh` runs the guided installer locally.
 
 ## Set up the deployment
 
@@ -86,19 +35,13 @@ Verify the ZIP against the accompanying SHA256SUMS.txt before extracting it. On 
 
 External REALITY targets must pass verified TLS 1.3 with HTTP/2 for the configured SNI. Choose a target you are allowed to use and exercise it with each client. The domain-mode loopback fallback uses Nginx and the issued wildcard certificate.
 
-For domain mode, create matching DNS-only records for the connection and subscription hostnames. Set `ACME_EMAIL` and `ACME_SHA256` using an independently verified SHA-256 for the [upstream acme.sh 3.1.7 GitHub tag tarball](https://github.com/acmesh-official/acme.sh/archive/refs/tags/3.1.7.tar.gz). This preview requires that digest as an input. Configure the existing root-owned mode-0600 `/root/.secrets/cloudflare/acme.env` or set `CF_TOKEN_FILE` to another protected path. Its plain-data format is `CF_Token=YOUR_TOKEN`. Scope the active token to the Cloudflare zone with Zone Read and DNS Edit. Token and zone access are checked before issuance, and DNS write access is exercised when acme.sh creates the TXT challenge records.
+For domain mode, create matching DNS-only records for the connection and subscription hostnames. `ACME_SHA256` is pinned in the certificate automation code and verified automatically; operators never enter it. `ACME_EMAIL` is optional. Configure the existing root-owned mode-0600 `/root/.secrets/cloudflare/acme.env` or set `CF_TOKEN_FILE` to another protected path. Its plain-data format is `CF_Token=YOUR_TOKEN`. Scope the active token to the Cloudflare zone with Zone Read and DNS Edit. Token and zone access are checked before issuance, and DNS write access is exercised when acme.sh creates the TXT challenge records.
 
 For IPv4-only mode, distribute the public `/etc/vpn-deploy/ipv4-ca.pem` over an authenticated channel and configure client trust before importing the profiles. The private CA key is retained on the server for unattended renewal. Use a client that supports custom CA trust and IP SAN verification. Some clients may require platform-level trust configuration or may lack this capability. Always keep server certificate verification enabled.
 
 Run on a fresh Debian 12 amd64 VPS with systemd. Take a provider snapshot first. Check the example ports before installing. For custom ports, use a config file. Open the selected ports in your provider and host firewall as appropriate. The example ports differ from the VMISS production settings. TCP is used for REALITY, XHTTP, AnyTLS, Trojan, VMess and HTTPS subscriptions. Hysteria2 and TUIC use UDP. Shadowsocks uses both.
 
-Run the installer from a terminal for guided configuration.
-
-```bash
-sudo bash install.sh
-```
-
-The prompts collect the deployment mode, connection address, certificate identities, REALITY SNI and target, and optional persistent TCP congestion control. Domain mode uses the existing Cloudflare token file and prompts for the independent archive digest. IPv4 mode uses the public IPv4 address for HTTPS subscriptions. Its optional TLS hostname applies to the VPN protocol clients, while the subscription URL authenticates the IPv4 SAN. The public private-CA certificate still needs to be trusted by the relevant clients.
+For other VPS hosts, run the local installer from a terminal for guided configuration. Domain mode uses the protected Cloudflare token file; the ACME archive checksum is built in and never requested. IPv4 mode uses the public IPv4 address for HTTPS subscriptions. Its optional TLS hostname applies to the VPN protocol clients, while the subscription URL authenticates the IPv4 SAN. The public private-CA certificate still needs to be trusted by the relevant clients.
 
 For unattended installation, copy the selected example to a private `server.env` and edit its plain `KEY=value` entries.
 
@@ -156,9 +99,15 @@ A candidate certificate must pass chain, lifetime, SAN and key matching checks b
 
 ## Pre9 release notes and test status
 
-Pre9 adds the `bootstrap.sh` local entry point and the `vpnctl` operational CLI. See `CHANGELOG.md` and `TEST-REPORT.md` for exact scope and test limitations. The full regression runner still requires both `qrencode` and `zbarimg`; do not interpret the partial local suite as a production deployment certification.
+Pre9 adds the `vpnctl` operational CLI; pre9.2 adds the one-command remote bootstrap and automatic RackNerd configuration. See `CHANGELOG.md` and `TEST-REPORT.md` for exact scope and test limitations. The full regression runner still requires both `qrencode` and `zbarimg`; do not interpret the passing local regression suite as a production deployment certification.
 
 
 ## RackNerd legacy port preset
 
 The interactive domain-mode and IPv4-mode templates retain the existing RackNerd port layout: VLESS REALITY 443/TCP, VLESS XHTTP 8443/TCP, AnyTLS 2053/TCP, Hysteria2 8444/UDP, TUIC 8445/UDP, Shadowsocks 8388/TCP+UDP, Trojan 8446/TCP, VMess WebSocket 8447/TCP, HTTPS subscriptions 8448/TCP, and the local-only REALITY fallback 127.0.0.1:9443. The templates use these values as interactive defaults; the installer still validates port availability before changing the host.
+
+## v0.1.0-pre9.2: one-command RackNerd deployment
+
+On the previously configured RackNerd host (`racknerd-82e5e47`), when `/root/.secrets/cloudflare/acme.env` is a root-owned mode-0600 regular file containing a valid `CF_Token`, the installer selects the established `btphost.com` RackNerd profile automatically. It uses the existing RackNerd hostname and port preset, and does not ask for the zone, connection hostname, TLS hostname, subscription hostname, REALITY SNI, or ACME archive checksum. ACME email is optional. Token validity and zone access are still checked against the Cloudflare API before DNS-01 issuance.
+
+For other VPS hosts, the guided configuration remains available. The one-command bootstrap is pinned to the version-specific `v0.1.0-pre9.2` tag, downloads the matching release ZIP over HTTPS, verifies its pinned SHA-256, validates archive paths and entry types, and only then executes the installer.

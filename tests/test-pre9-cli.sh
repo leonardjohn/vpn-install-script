@@ -4,12 +4,17 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-bash "$ROOT/bootstrap.sh" --help >"$work/bootstrap-help"
-grep -q 'sudo bash bootstrap.sh --preflight' "$work/bootstrap-help"
-if bash "$ROOT/bootstrap.sh" --unknown >/dev/null 2>&1; then
-  echo 'bootstrap accepted an unknown option' >&2; exit 1
+if [[ -f "$ROOT/bootstrap.sh" ]]; then
+  bash "$ROOT/bootstrap.sh" --help >"$work/bootstrap-help"
+  grep -q 'sudo bash bootstrap.sh --preflight' "$work/bootstrap-help"
+  if bash "$ROOT/bootstrap.sh" --unknown >/dev/null 2>&1; then
+    echo 'bootstrap accepted an unknown option' >&2; exit 1
+  fi
+  bash -n "$ROOT/bootstrap.sh"
+else
+  printf 'SKIP: bootstrap CLI checks (standalone bootstrap is absent).\n'
 fi
-bash -n "$ROOT/bootstrap.sh" "$ROOT/scripts/vpnctl"
+bash -n "$ROOT/scripts/vpnctl"
 "$ROOT/scripts/vpnctl" --help >"$work/vpnctl-help"
 for command in status health logs restart config-test renew subscriptions credentials config ports; do
   grep -q "$command" "$work/vpnctl-help"
@@ -58,7 +63,7 @@ config = {
     "REALITY_MIN_CLIENT_VER":"1.8.2", "TLS_CERT_MODE":"acme",
     "TLS_CERT_HOST":"web-rn.btphost.com", "ACME_EMAIL":"ops@example.test",
     "SUBSCRIPTION_HOST":"sub-rn.btphost.com", "SUBSCRIPTION_PORT":"8448",
-    "TCP_CONGESTION_CONTROL":"auto", "ACME_SHA256":"a"*64,
+    "TCP_CONGESTION_CONTROL":"auto",
     "CF_TOKEN_FILE":"/root/.secrets/cloudflare/acme.env",
     "REALITY_PORT":"443", "XHTTP_PORT":"8443", "ANYTLS_PORT":"2053",
     "HY2_PORT":"8444", "TUIC_PORT":"8445", "SS_PORT":"8388",
@@ -96,7 +101,7 @@ assert "SUBSCRIPTION-TOKEN-MUST-NOT-PRINT" not in result.stdout
 result = run("config")
 assert result.returncode == 0, result.stderr
 for expected in ("reality-rn.btphost.com", "web-rn.btphost.com", "8448",
-                 "Cloudflare API token: [not displayed]", "ACME artifact SHA-256 pin: configured"):
+                 "Cloudflare API token: [not displayed]", "ACME artifact SHA-256 pin: built-in and verified automatically"):
     assert expected in result.stdout, expected
 assert "SUBSCRIPTION-TOKEN-MUST-NOT-PRINT" not in result.stdout
 assert "/root/.secrets/cloudflare/acme.env" not in result.stdout
@@ -137,4 +142,4 @@ assert result.returncode != 0 and "regular, non-symlink" in result.stderr
 print("PASS: vpnctl credentials redaction, config redaction, private permissions, symlink refusal and listener detection")
 CHECK
 
-echo 'PASS: pre9 bootstrap and vpnctl CLI regression'
+echo 'PASS: pre9 vpnctl CLI regression'

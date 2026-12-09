@@ -1,49 +1,75 @@
-# VPN Deployment Toolkit v0.1.0-pre9 test report
+# VPN Deployment Toolkit v0.1.0-pre9.2 test report
 
-## Package provenance
+## Source and scope
 
-Built from the supplied RackNerd-specific pre9 archive `vpn-install-script-v0.1.0-pre9-racknerd.zip`, SHA-256 `6a56d5a73d1723ef764e4eadc10576a14f5eac39e5084e91b02310c26c82236d`. The source archive was extracted and modified locally. It did not contain Git metadata, so no Git commit identity or `git diff --check` result is claimed. The original pinned binary installer and lock file were retained unchanged in this build.
+Based on the supplied pre9.1 source package. This candidate pins the acme.sh 3.1.7 source archive digest in `scripts/certificates.py`, makes ACME email optional, and adds a non-interactive RackNerd preset guarded by host identity plus strict Cloudflare token-file checks. The remote bootstrap downloads the matching pre9.2 payload and verifies its SHA-256 before safe extraction. Existing Xray/sing-box pins, protocol configuration, subscription generation, `vpnctl`, TLS verification and rollback logic are retained.
 
-## Changes verified in this build
+## ACME artifact integrity
 
-| Check | Result | Evidence |
-|---|---|---|
-| Bash syntax | PASS | `bash -n` for bootstrap, installer, library, scripts and tests shell files. |
-| Python syntax | PASS | All Python scripts and Python test files compiled. |
-| Bootstrap help | PASS | `bash bootstrap.sh --help` returns usage. |
-| Bootstrap invalid option | PASS | Unknown option is rejected. |
-| Installer CLI help | PASS | `bash install.sh --help` returns usage. |
-| vpnctl help and command surface | PASS | Help output includes status, health, logs, restart, config-test, renew, subscriptions, credentials, config and ports. |
-| vpnctl credential inspection | PASS | Displays allowlisted client credentials and REALITY public values; private key and subscription token are excluded. |
-| vpnctl config inspection | PASS | Displays allowlisted deployment values and port plan; Cloudflare token path and secret values are excluded. |
-| vpnctl port inspection | PASS | Fixture-based tests detect expected TCP/UDP listeners and report a missing listener. |
-| Inspection-file and directory security | PASS | Tests reject simulated owner mismatch, non-0600 sensitive files, non-0700 secrets directory, symlinked secrets directory, and symlinked credential/config files; valid owned fixtures pass. |
-| Installer wiring regression | PASS | Regression verifies collision-check path, private installation, symlink and guarded rollback cleanup for vpnctl and its helper. |
-| Certificate/configuration suite | PASS | `tests/test-certificates.py`: 5 tests passed, including real TLS handshake, SAN/key/root checks, domain apex/wildcard, rendering and rollback. |
-| Mihomo ML-KEM regression | PASS | `tests/test-mihomo-mlkem.py`: 1 test passed. |
-| Network optimization regression | PASS | `tests/test-network-optimization.py`: 4 tests passed. |
-| Existing pinned binary installer preservation | PASS | `scripts/install-pinned-binaries.sh` and `locks/binaries.env` were carried over unchanged from the supplied archive. |
+The pinned acme.sh 3.1.7 tag archive SHA-256 is `1b674f31aab8844e0ed770d4a5907a777d259f58b476c5f9334cc846832081e7`. Fossies lists this digest for the acme.sh 3.1.7 source archive, and upstream publishes 3.1.7 as a maintainer-signed release tag. The installer downloads the GitHub tag archive and rejects any byte mismatch. Operators no longer provide or type a digest.
 
-## Checks not completed / limitations
+## Candidate regression coverage
 
-- Full `tests/run-tests.sh` was invoked but stopped at its mandatory dependency gate because `qrencode` is not installed in this build container. `zbarimg` is also unavailable. The runner intentionally refuses to proceed without both tools.
-- A direct attempt to run `tests/test-pre8.py` could not complete in this environment; its QR/menu and export fixtures reported errors without the required QR utilities and the command exceeded the available execution window. No pre8 QR/subscription regression pass is claimed for this revision. The user's earlier native-macOS pre8.2 pass predates this CLI security-only change.
-- No Debian 12 VPS installation was performed in this build environment. Bootstrap and vpnctl have not yet been validated on the user's RackNerd host.
-- No real-client end-to-end protocol test, public DNS/ACME issuance, provider firewall test, or forced interrupted-install recovery test was run for pre9.
-- `vpnctl health` and service operations require a live installed host with systemd, Xray, sing-box, Nginx and `ss`; they were not executed against a production server here.
+- Python and Bash syntax checks.
+- Existing certificate chain, SAN, key-match, renewal and rollback tests.
+- Existing Mihomo ML-KEM and network optimization tests.
+- Existing subscription, QR, permissions, symlink and collision tests (require `qrencode` and `zbarimg`).
+- New regression for the built-in ACME digest and removal of the manual config field.
+- New regression for non-interactive RackNerd preset selection, established hostnames and port defaults, with Cloudflare token-file validation mocked at the unit boundary.
+- Existing remote bootstrap fixture tests for checksum mismatch, path traversal, symlink rejection and safe extraction.
 
-## Additional CLI regression execution in this build
+## Test results
 
-- Bash syntax: PASS for installer, bootstrap, scripts and test shell files.
-- Python syntax: 15 files compiled successfully.
-- Certificate automation: 5/5 PASS.
-- Mihomo ML-KEM: 1/1 PASS.
-- Network optimization: 4/4 PASS.
-- Installer metadata: PASS.
-- Pre9 CLI: PASS, including RackNerd domain/IPv4 port defaults, credentials redaction, config redaction, ownership mismatch rejection, exact 0600/0700 permission enforcement, secrets-directory symlink refusal, credential/config file symlink refusal, TCP/UDP listener detection, missing-listener reporting and installer wiring.
+### Passed in this build environment
 
-The targeted tests above were run directly. They do not replace the full runner's mandatory QR tests.
+- `tests/test-certificates.py`: 5/5 passed.
+- `tests/test-mihomo-mlkem.py`: 1/1 passed.
+- `tests/test-network-optimization.py`: 4/4 passed.
+- Targeted pre8 regression methods: ACME pin/no-config-field, interactive configuration, IPv4 certificate identity, RackNerd preset auto-selection, token-file symlink/permission rejection, and subscription URL/credential preservation passed.
+- REALITY 20-second deadline regression: passed separately.
+- `tests/test-installer-metadata.sh`: passed.
+- `tests/test-pre9-cli.sh`: passed.
+- `tests/test-bootstrap.sh`: passed for download digest verification, safe extraction, mismatch rejection, path traversal rejection and symlink rejection.
+- Bash syntax and Python compilation checks: passed.
 
-## Safety behavior
+### Not run / environment limitations
 
-`bootstrap.sh` is a local launcher; it does not download or pipe remote code into a root shell. It delegates to the existing installer. The installer refuses existing managed paths and units and independently configured Nginx. Pre9 deliberately does not provide an in-place replace or uninstall operation. Use a fresh Debian 12 host and take a provider snapshot first.
+- `tests/run-tests.sh` stopped at its required dependency gate because `qrencode` is not installed. `zbarimg` is also unavailable. The QR generation/decode and complete export tests are therefore not certified in this environment.
+- The full `tests/test-pre8.py` suite was not run as a single complete suite because those QR utilities are mandatory. Only the listed targeted methods were run.
+- No live Cloudflare API request, public DNS-01 challenge, certificate issuance, or production ACME archive download was performed during local testing.
+- No live Debian 12 RackNerd installation was performed during this build. The auto-preset test uses a mocked token-file validity boundary; it does not replace live host verification.
+- No real-client end-to-end protocol test, provider firewall test, or forced interrupted-install recovery test was run.
+
+## Not yet certified
+
+- Live DNS-01 issuance and certificate deployment against the user's Cloudflare zone.
+- End-to-end installation on the user's RackNerd VPS using the one-command bootstrap.
+- Real client connectivity tests for all protocols.
+- Provider firewall verification and interrupted-install recovery on a disposable VPS.
+
+
+## Final local verification — 2026-12-09
+
+The maintainer executed the regression suite on macOS Intel
+with Python 3, qrencode and zbarimg available.
+
+- Full source regression suite: PASS, exit code 0.
+- Python syntax: 15 files passed.
+- Certificate automation: 5/5 passed.
+- Mihomo ML-KEM: 1/1 passed.
+- Network optimization: 4/4 passed.
+- Pre8 regression: 10/10 passed.
+- Bootstrap security regression: all five checks passed.
+- Installer metadata regression: PASS.
+- vpnctl CLI regression: PASS.
+- Source and isolated installation-payload test modes: PASS.
+
+The installation ZIP intentionally excludes bootstrap.sh to
+avoid a circular checksum dependency. Bootstrap-specific
+tests explicitly skip when the standalone bootstrap is absent.
+All applicable certificate, network, QR and vpnctl tests remain
+mandatory.
+
+The local tests do not establish successful public ACME
+issuance, live DNS challenge completion, systemd deployment,
+or end-to-end VPN connectivity on RackNerd.

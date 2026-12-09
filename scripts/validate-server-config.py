@@ -46,19 +46,16 @@ except ValueError: server_is_ip = False
 else: server_is_ip = True
 if mode == 'domain':
     if server_is_ip or not hostname(get('SERVER_ADDRESS')): raise SystemExit('ERROR: domain mode requires SERVER_ADDRESS to be a hostname')
-    need('BASE_DOMAIN'); need('TLS_CERT_HOST'); need('SUBSCRIPTION_HOST'); need('ACME_EMAIL')
+    need('BASE_DOMAIN'); need('TLS_CERT_HOST'); need('SUBSCRIPTION_HOST')
     if not hostname(get('TLS_CERT_HOST')) or not hostname(get('SUBSCRIPTION_HOST')): raise SystemExit('ERROR: TLS_CERT_HOST and SUBSCRIPTION_HOST must be hostnames')
     if get('TLS_CERT_MODE') != 'acme': raise SystemExit('ERROR: domain mode requires TLS_CERT_MODE=acme')
-    if not re.fullmatch(r'[A-Za-z0-9.!_+%-]+@[A-Za-z0-9.-]+', get('ACME_EMAIL')): raise SystemExit('ERROR: ACME_EMAIL does not look like an email address')
+    if get('ACME_EMAIL') and not re.fullmatch(r'[A-Za-z0-9.!_+%-]+@[A-Za-z0-9.-]+', get('ACME_EMAIL')): raise SystemExit('ERROR: ACME_EMAIL does not look like an email address')
     base = get('BASE_DOMAIN')
     if not hostname(base) or base != base.lower(): raise SystemExit('ERROR: BASE_DOMAIN must be a lowercase DNS zone')
     for k in ('SERVER_ADDRESS', 'TLS_CERT_HOST', 'SUBSCRIPTION_HOST'):
         name = get(k).lower()
         if name != base and name.split('.', 1)[-1] != base:
             raise SystemExit(f'ERROR: {k} must be the apex or one label below BASE_DOMAIN')
-    digest = get('ACME_SHA256')
-    if digest and not re.fullmatch(r'[0-9a-fA-F]{64}', digest):
-        raise SystemExit('ERROR: ACME_SHA256 must be a SHA-256 digest')
 else:
     try: ipaddress.IPv4Address(get('SERVER_ADDRESS'))
     except ValueError: raise SystemExit('ERROR: ipv4 mode requires a valid IPv4 SERVER_ADDRESS')

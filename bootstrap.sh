@@ -1,169 +1,196 @@
 #!/usr/bin/env bash
-# Local and secure remote bootstrap for the VPN Deployment Toolkit.
-# Remote mode downloads source from an immutable Git commit and validates the ZIP
-# structure before executing the existing installer.
+# Secure remote bootstrap for the immutable pre9.2 release.
+# The release archive is pinned by SHA-256 and safely extracted before any
+# packaged code is executed. Verify the bootstrap script digest before running it as root.
 set -Eeuo pipefail
 umask 077
 
-HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-REPO="leonardjohn/vpn-install-script"
+readonly RELEASE_TAG='v0.1.0-pre9.2'
+readonly PAYLOAD_TAG='v0.1.0-pre9.2'
+readonly RELEASE_SHA256='40e0d2c5891d2686ebe24fc51abe48db2c22b441bf4c7bcda32dfe4f228a490b'
+readonly RELEASE_ROOT='vpn-install-script-v0.1.0-pre9.2'
+readonly RELEASE_URL="https://github.com/leonardjohn/vpn-install-script/releases/download/${PAYLOAD_TAG}/vpn-install-script-${PAYLOAD_TAG}.zip"
 
 usage() {
-  cat <<'USAGE'
-VPN Deployment Toolkit bootstrap
+  cat <<USAGE
+VPN Deployment Toolkit secure bootstrap (${RELEASE_TAG})
 
-Local extracted-release usage:
-  sudo bash bootstrap.sh
-  sudo bash bootstrap.sh --config /path/to/server.env
+One-command installation (run as root):
+  curl -fsSL --proto '=https' --tlsv1.2 https://raw.githubusercontent.com/leonardjohn/vpn-install-script/v0.1.0-pre9.2/bootstrap.sh | bash
+
+The bootstrap downloads a pinned release payload and verifies its SHA-256 before execution.
+
+Other commands:
   sudo bash bootstrap.sh --preflight
+  sudo bash bootstrap.sh --config /path/to/server.env
+  sudo bash bootstrap.sh --verify-only
+  sudo bash bootstrap.sh --help
 
-One-command remote usage (replace COMMIT with the full 40-character commit SHA):
-  sudo bash -o pipefail -c 'curl --fail --silent --show-error --location --proto "=https" --tlsv1.2 \
-    "https://raw.githubusercontent.com/leonardjohn/vpn-install-script/COMMIT/bootstrap.sh" \
-    | bash -s -- --remote-commit COMMIT'
-
-Remote mode downloads the source archive for that exact immutable commit.
-The existing installer remains the installation engine and refuses managed-path
-collisions. Run only on a fresh Debian 12 amd64 VPS.
+Remote mode downloads the pinned pre9.2 installation payload, verifies its SHA-256, validates
+all archive paths and file types, and only then runs the installer. The RackNerd preset is automatic when its protected Cloudflare token file is valid. Existing
+managed deployments are refused; this is a fresh-install workflow.
 USAGE
 }
 
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
-remote_commit=""
-if [[ "${1:-}" == "--remote-commit" ]]; then
-  [[ $# -ge 2 ]] || fail '--remote-commit requires a full commit SHA.'
-  remote_commit="$2"
-  shift 2
-  [[ "$remote_commit" =~ ^[0-9a-fA-F]{40}$ ]] || fail 'Commit must be exactly 40 hexadecimal characters.'
-fi
-
-# Only these installer arguments are accepted in either mode.
+mode='install'
+config=''
 case "${1:-}" in
-  -h|--help)
-    [[ $# == 1 ]] || fail '--help takes no additional arguments.'
-    usage
-    exit 0
-    ;;
-  --preflight)
-    [[ $# == 1 ]] || fail '--preflight takes no additional arguments.'
-    ;;
+  -h|--help) usage; exit 0 ;;
+  --preflight) [[ $# == 1 ]] || fail '--preflight takes no additional arguments.'; mode='preflight' ;;
+  --verify-only) [[ $# == 1 ]] || fail '--verify-only takes no additional arguments.'; mode='verify' ;;
   --config)
-    [[ $# == 2 && -f "$2" && ! -L "$2" ]] || fail 'Provide --config with a regular, non-symlink file.'
-    ;;
-  '')
-    ;;
-  *)
-    usage >&2
-    fail 'Unknown option.'
-    ;;
+    [[ $# == 2 && -f "$2" && ! -L "$2" ]] || fail 'Provide a regular, non-symlink config file.'
+    config="$2"; mode='config' ;;
+  '') ;;
+  *) usage >&2; fail 'Unknown option.' ;;
 esac
 
-[[ "$(id -u)" == 0 ]] || fail 'Run with sudo/root.'
-[[ -r /etc/os-release ]] || fail 'Cannot identify the operating system.'
+[[ "$(id -u)" == 0 ]] || fail 'Run with sudo/root, for example: curl ... | sudo bash.'
+[[ -r /etc/os-release ]] || fail 'Cannot identify operating system.'
 . /etc/os-release
-[[ "${ID:-}" == debian && "${VERSION_ID:-}" == 12 ]] || fail 'Only Debian 12 is supported.'
+[[ "$ID" == debian && "$VERSION_ID" == 12 ]] || fail 'Only Debian 12 is supported.'
 [[ "$(dpkg --print-architecture)" == amd64 ]] || fail 'Only amd64 is supported.'
-command -v systemctl >/dev/null 2>&1 || fail 'systemd is required.'
-systemctl show-environment >/dev/null 2>&1 || fail 'A running systemd instance is required.'
+command -v systemctl >/dev/null && systemctl show-environment >/dev/null || fail 'A running systemd instance is required.'
 
-if [[ -z "$remote_commit" ]]; then
-  [[ -f "$HERE/install.sh" && -f "$HERE/lib/common.sh" ]] || fail 'Run from the extracted toolkit release directory.'
-  if [[ "${1:-}" == "--preflight" ]]; then
-    exec bash "$HERE/scripts/server-preflight.sh"
-  elif [[ "${1:-}" == "--config" ]]; then
-    exec bash "$HERE/install.sh" --config "$2"
-  else
-    exec bash "$HERE/install.sh"
+# Local extracted-release mode remains supported for offline/review workflows.
+source_file="${BASH_SOURCE[0]:-}"
+if [[ -n "$source_file" && -f "$source_file" && "$(basename -- "$source_file")" == bootstrap.sh ]]; then
+  local_dir="$(cd -- "$(dirname -- "$source_file")" && pwd)"
+  local_mode="$(stat -c '%a' "$local_dir" 2>/dev/null || printf '777')"
+  if [[ -f "$local_dir/BUILD-INFO.txt" && ! -L "$local_dir/BUILD-INFO.txt" &&
+        -f "$local_dir/install.sh" && ! -L "$local_dir/install.sh" &&
+        -f "$local_dir/scripts/server-preflight.sh" && ! -L "$local_dir/scripts/server-preflight.sh" ]] &&
+        (( (8#$local_mode & 0022) == 0 )); then
+    case "$mode" in
+      preflight) exec bash "$local_dir/scripts/server-preflight.sh" ;;
+      config) exec bash "$local_dir/install.sh" --config "$config" ;;
+      verify) fail '--verify-only is available in remote bootstrap mode.' ;;
+      install) exec bash "$local_dir/install.sh" ;;
+    esac
   fi
 fi
 
-# The bootstrap itself was obtained with curl, so curl should exist. Install only
-# missing extraction/runtime prerequisites; all VPN dependencies remain owned
-# by install.sh.
-missing=()
-for cmd in curl python3 unzip; do
-  command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd")
-done
-if ((${#missing[@]})); then
-  command -v apt-get >/dev/null 2>&1 || fail 'apt-get is required to install bootstrap prerequisites.'
+command -v python3 >/dev/null || fail 'python3 is required by the secure bootstrap; install it and retry.'
+if ! command -v curl >/dev/null; then
+  command -v apt-get >/dev/null || fail 'curl is missing and apt-get is unavailable.'
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
-  apt-get install -y ca-certificates curl python3 unzip
+  apt-get install -y curl ca-certificates
 fi
 
-# A piped script has consumed stdin. Reattach to the controlling terminal so
-# interactive configuration prompts work as expected.
-if [[ ! -t 0 && -e /dev/tty ]]; then
-  exec </dev/tty
-fi
-if [[ "${1:-}" == "" && ! -t 0 ]]; then
-  fail 'Interactive installation needs a terminal. Use --config for unattended setup.'
-fi
+work="$(mktemp -d /tmp/vpn-pre9-bootstrap.XXXXXXXX)"
+cleanup() { rm -rf -- "$work"; }
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+archive="$work/release.zip"
+extract="$work/extracted"
+mkdir -m 0700 "$extract"
 
-tmp="$(mktemp -d /var/tmp/vpn-bootstrap.XXXXXXXX)"
-chmod 0700 "$tmp"
-cleanup() { rm -rf -- "$tmp"; }
-trap cleanup EXIT INT TERM
+printf '========== DOWNLOAD PINNED PRE9 PAYLOAD ==========\n'
+curl --disable --fail --location --silent --show-error \
+  --proto '=https' --proto-redir '=https' --tlsv1.2 \
+  --retry 3 --retry-delay 2 --output "$archive" "$RELEASE_URL"
+[[ -s "$archive" ]] || fail 'Downloaded release archive is empty.'
 
-archive="$tmp/source.zip"
-url="https://codeload.github.com/${REPO}/zip/${remote_commit}"
-printf 'Downloading VPN toolkit source at immutable commit %s...\n' "$remote_commit"
-curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-  --retry 3 --retry-delay 2 --retry-all-errors "$url" -o "$archive"
-[[ -s "$archive" ]] || fail 'Downloaded source archive is empty.'
-unzip -tq "$archive" >/dev/null || fail 'Source archive integrity check failed.'
+printf '========== VERIFY RELEASE SHA-256 ==========\n'
+actual_sha="$(sha256sum "$archive" | awk '{print $1}')"
+[[ "$actual_sha" == "$RELEASE_SHA256" ]] || fail "Release checksum mismatch (expected ${RELEASE_SHA256}, got ${actual_sha})."
+printf 'PASS: Release SHA-256 verified.\n'
 
-# Validate every ZIP member before extraction: fixed root, no traversal,
-# absolute paths, backslashes, symlinks, encrypted entries, duplicates or bombs.
-python3 - "$archive" "$tmp/source" "$remote_commit" <<'PY'
-import os, pathlib, stat, sys, zipfile
-archive, destination, commit = sys.argv[1:]
-expected_root = f"vpn-install-script-{commit}"
-dest = pathlib.Path(destination)
+printf '========== VALIDATE AND EXTRACT ARCHIVE ==========\n'
+python3 - "$archive" "$extract" "$RELEASE_ROOT" <<'PY'
+import os
+import pathlib
+import stat
+import sys
+import zipfile
+
+archive, destination, expected_root = sys.argv[1:]
+dest = pathlib.Path(destination).resolve()
+max_entries = 1000
+max_total = 100 * 1024 * 1024
+required = {
+    f"{expected_root}/install.sh",
+    f"{expected_root}/scripts/server-preflight.sh",
+    f"{expected_root}/lib/common.sh",
+}
 seen = set()
 total = 0
+
 with zipfile.ZipFile(archive) as zf:
     infos = zf.infolist()
-    if not infos or len(infos) > 2000:
+    if not infos or len(infos) > max_entries:
         raise SystemExit("Rejected archive: invalid entry count.")
+    names = set()
     for info in infos:
         name = info.filename
-        if not name or name.startswith(("/", "\\")) or "\\" in name:
+        if not name or "\\" in name or name.startswith("/"):
             raise SystemExit(f"Rejected archive path: {name!r}")
         parts = pathlib.PurePosixPath(name).parts
         if not parts or parts[0] != expected_root or any(p in ("", ".", "..") for p in parts):
             raise SystemExit(f"Rejected archive path: {name!r}")
         normalized = "/".join(parts)
-        if normalized in seen:
+        if normalized in names:
             raise SystemExit(f"Rejected duplicate archive path: {name!r}")
-        seen.add(normalized)
+        names.add(normalized)
+        mode = (info.external_attr >> 16) & 0o170000
+        if mode == stat.S_IFLNK or (mode not in (0, stat.S_IFREG, stat.S_IFDIR)):
+            raise SystemExit(f"Rejected non-regular archive entry: {name!r}")
         if info.flag_bits & 0x1:
-            raise SystemExit("Rejected encrypted archive entry.")
-        mode = (info.external_attr >> 16) & 0xFFFF
-        if stat.S_ISLNK(mode):
-            raise SystemExit(f"Rejected symbolic link: {name!r}")
-        if not (info.is_dir() or stat.S_ISREG(mode) or mode == 0):
-            raise SystemExit(f"Rejected special file: {name!r}")
-        total += info.file_size
-        if info.file_size > 50 * 1024 * 1024 or total > 150 * 1024 * 1024:
-            raise SystemExit("Rejected archive: uncompressed size limit exceeded.")
-    zf.extractall(dest)
-root = dest / expected_root
-required = ("install.sh", "lib/common.sh", "locks/binaries.env",
-            "scripts/interactive-install.py", "scripts/server-preflight.sh")
-for item in required:
-    if not (root / item).is_file() or (root / item).is_symlink():
-        raise SystemExit(f"Rejected archive: required regular file missing: {item}")
-print(root)
-PY
-source_root="$tmp/source/vpn-install-script-${remote_commit}"
-[[ -f "$source_root/install.sh" ]] || fail 'Verified source tree is incomplete.'
+            raise SystemExit("Rejected encrypted ZIP entry.")
+        if not info.is_dir():
+            total += info.file_size
+            if total > max_total:
+                raise SystemExit("Rejected archive: uncompressed size limit exceeded.")
+            if info.file_size and info.compress_size == 0:
+                raise SystemExit("Rejected archive: invalid compression metadata.")
+            if info.compress_size and info.file_size / info.compress_size > 250:
+                raise SystemExit("Rejected archive: suspicious compression ratio.")
+        seen.add(normalized)
+    missing = required - seen
+    if missing:
+        raise SystemExit("Rejected archive: required files missing: " + ", ".join(sorted(missing)))
 
-if [[ "${1:-}" == "--preflight" ]]; then
-  bash "$source_root/scripts/server-preflight.sh"
-elif [[ "${1:-}" == "--config" ]]; then
-  bash "$source_root/install.sh" --config "$2"
-else
-  bash "$source_root/install.sh"
+    # Extract manually with exclusive file creation; never follow archive-created links.
+    for info in infos:
+        target = dest.joinpath(*pathlib.PurePosixPath(info.filename).parts)
+        if info.is_dir():
+            target.mkdir(parents=True, exist_ok=True, mode=0o700)
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        resolved_parent = target.parent.resolve()
+        if dest != resolved_parent and dest not in resolved_parent.parents:
+            raise SystemExit(f"Rejected archive destination: {info.filename!r}")
+        with zf.open(info, "r") as src, open(target, "xb") as out:
+            while True:
+                chunk = src.read(1024 * 1024)
+                if not chunk:
+                    break
+                out.write(chunk)
+        permissions = (info.external_attr >> 16) & 0o777
+        # Retain executable bits, but never grant group/other write access.
+        permissions &= ~0o022
+        os.chmod(target, permissions or 0o600)
+
+root = dest / expected_root
+if not (root / "install.sh").is_file() or not (root / "scripts/server-preflight.sh").is_file():
+    raise SystemExit("Extracted release failed final structural verification.")
+print("PASS: ZIP structure and extraction safety verified.")
+PY
+
+release_dir="$extract/$RELEASE_ROOT"
+if [[ "$mode" == verify ]]; then
+  printf 'PASS: pre9.2 payload checksum-verified and safely extracted by %s bootstrap.\n' "$RELEASE_TAG"
+  exit 0
 fi
+
+printf '========== START VERIFIED INSTALLER ==========\n'
+case "$mode" in
+  preflight) bash "$release_dir/scripts/server-preflight.sh" ;;
+  config) bash "$release_dir/install.sh" --config "$config" ;;
+  install) bash "$release_dir/install.sh" ;;
+esac

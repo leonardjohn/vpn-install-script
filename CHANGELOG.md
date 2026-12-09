@@ -64,14 +64,20 @@ Optional `TCP_CONGESTION_CONTROL=auto|bbr|cubic` (default auto, no changes). Exp
 - Preserved the pre8.2 certificate automation, REALITY probe requirements, subscription management and pinned Xray/sing-box installer.
 - Explicitly documents that bootstrap is for fresh hosts and refuses in-place replacement of existing managed deployments.
 
-## v0.1.0-pre9.1 candidate — secure one-command bootstrap
 
-- Extended `bootstrap.sh` to support local extracted-release use and remote mode pinned to a full immutable Git commit.
-- Added HTTPS-only retrieval of the source archive for that exact commit.
-- Added ZIP integrity and strict archive-member validation before extraction; rejects path traversal, absolute paths, symlinks, special/encrypted files, duplicate entries and excessive expanded sizes.
-- Reattached piped bootstrap input to `/dev/tty` so interactive setup remains available.
-- Kept `install.sh` as the deployment engine and preserved its existing refusal to overwrite managed deployments.
-- Added remote bootstrap regression checks and documented the commit-pinned command.
-- This is a candidate source package; a final remote command requires the full commit SHA created after these changes are committed and pushed.
+## v0.1.0-pre9.1
 
-- Added narrowly scoped adoption of an already-installed Debian `nginx-common` package left by a cleaned legacy deployment. Adoption requires pristine dpkg-verified package files, a stopped/disabled service, empty custom-site directories, and the stock default-site symlink; otherwise installation refuses to proceed.
+- Replaced the local-only bootstrap flow with a secure remote bootstrap for one-command fresh installation on Debian 12 amd64.
+- The bootstrap downloads the pre9 installation payload over HTTPS and verifies its pinned SHA-256 before extraction or execution.
+- Added archive validation that rejects traversal paths, duplicate entries, symlinks, special files, encrypted entries, excessive uncompressed size and suspicious compression ratios.
+- Added `--verify-only` for download, digest and safe-extraction checks without installing; retained local extracted-source, `--preflight` and `--config` workflows.
+- Kept the pre9 VPN installation engine, RackNerd port defaults, pinned binaries, credential generation and `vpnctl` implementation unchanged.
+- Added offline regression tests for valid downloads, checksum mismatch, path traversal and symlink rejection.
+
+## v0.1.0-pre9.2
+
+- Pin the acme.sh 3.1.7 source archive SHA-256 in code; remove manual checksum entry.
+- Make ACME registration email optional.
+- Automatically select the established RackNerd domain, hostnames, token-file path and legacy port profile when the known RackNerd host is detected and the Cloudflare token file passes ownership, mode and format checks.
+- Permit the verified remote bootstrap to run the installer non-interactively on the recognized RackNerd preset.
+- Preserve interactive configuration as a fallback for other servers.

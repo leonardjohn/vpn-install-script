@@ -22,6 +22,9 @@ STATE = Path('/etc/vpn-deploy')
 SHARED = Path('/etc/ssl/vpn/shared')
 PEM = re.compile(rb'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----', re.S)
 ACME_VERSION = '3.1.7'
+# SHA-256 published by the Fossies source mirror for the upstream 3.1.7 tag archive.
+# Upstream 3.1.7 is also published as a maintainer-signed Git tag.
+ACME_SHA256 = '1b674f31aab8844e0ed770d4a5907a777d259f58b476c5f9334cc846832081e7'
 SERVICES = ('xray', 'sing-box', 'nginx')
 
 
@@ -129,10 +132,27 @@ def activate(source, cfg, ca):
 
 def cloudflare(cfg):
     path = Path(cfg.get('CF_TOKEN_FILE') or '/root/.secrets/cloudflare/acme.env')
-    info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or stat.S_IMODE(info.st_mode) != 0o600:
-        raise ValueError('Cloudflare token file must be a root-owned regular file with mode 0600')
-    secrets = parse_env(path)
+    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_CLOEXEC', 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError as error:
+        raise ValueError('Cloudflare token file must be a readable regular non-symlink file') from error
+    with os.fdopen(fd, 'r', encoding='utf-8') as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or stat.S_IMODE(info.st_mode) != 0o600:
+            raise ValueError('Cloudflare token file must be a root-owned regular file with mode 0600')
+        secrets = {}
+        for no, raw in enumerate(stream, 1):
+            line = raw.strip()
+            if not line or line.startswith('#'):
+                continue
+            if '=' not in line:
+                raise ValueError(f'Invalid Cloudflare token file line {no}')
+            key, value = line.split('=', 1)
+            key, value = key.strip(), value.strip().strip('"').strip("'")
+            if key in secrets:
+                raise ValueError(f'Duplicate Cloudflare token file key: {key}')
+            secrets[key] = value
     token = secrets.get('CF_Token', '')
     if not re.fullmatch(r'[A-Za-z0-9_-]{20,200}', token):
         raise ValueError('Set CF_Token in the Cloudflare token file')
@@ -164,9 +184,7 @@ def cloudflare(cfg):
 
 
 def install_acme(cfg, home):
-    digest = cfg.get('ACME_SHA256', '')
-    if not re.fullmatch(r'[a-fA-F0-9]{64}', digest):
-        raise ValueError('Set independently verified ACME_SHA256 for the v3.1.7 tag tarball')
+    digest = ACME_SHA256
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         archive = root / 'acme.tar.gz'
@@ -177,8 +195,11 @@ def install_acme(cfg, home):
             raise ValueError('acme.sh archive SHA-256 mismatch')
         run('tar', '-xzf', archive, '-C', root)
         source = root / f'acme.sh-{ACME_VERSION}'
-        run('sh', './acme.sh', '--install', '--home', home, '--config-home', home,
-            '--nocron', '--noprofile', '--accountemail', cfg['ACME_EMAIL'], cwd=source)
+        install_args = ['sh', './acme.sh', '--install', '--home', home, '--config-home', home,
+                        '--nocron', '--noprofile']
+        if cfg.get('ACME_EMAIL'):
+            install_args += ['--accountemail', cfg['ACME_EMAIL']]
+        run(*install_args, cwd=source)
     run('sh', home / 'acme.sh', '--home', home, '--config-home', home, '--upgrade',
         '--auto-upgrade', '0')
 

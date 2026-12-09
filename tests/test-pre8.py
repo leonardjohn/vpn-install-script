@@ -184,7 +184,7 @@ class Pre8Tests(unittest.TestCase):
     def test_interactive_install_configurations_and_abort(self):
         prompts = {
             'domain': ['domain', 'example.com', 'vpn.example.com', 'tls.example.com',
-                       'sub.example.com', 'admin@example.com', 'a' * 64, '',
+                       'sub.example.com', 'admin@example.com', '',
                        'web.example.com', '', 'bbr', 'yes'],
             'ipv4': ['ipv4', '8.8.8.8', 'tls.example.com', 'www.example.com', '',
                      '', 'yes'],
@@ -220,6 +220,42 @@ class Pre8Tests(unittest.TestCase):
         except subprocess.TimeoutExpired as error:
             self.fail(f'Interactive installer fixture {path.name!r} exceeded 10 seconds. '
                       f'Last output: {error.stdout!r} {error.stderr!r}')
+
+
+    def test_acme_digest_is_pinned_and_not_an_operator_setting(self):
+        self.assertEqual(certificates.ACME_SHA256,
+                         '1b674f31aab8844e0ed770d4a5907a777d259f58b476c5f9334cc846832081e7')
+        config_text = (ROOT / 'config/server.env.example').read_text()
+        self.assertNotIn('ACME_SHA256=', config_text)
+        validator = (SCRIPTS / 'validate-server-config.py').read_text()
+        self.assertNotIn("digest = get('ACME_SHA256')", validator)
+
+    def test_racknerd_token_file_rejects_symlinks_and_broad_permissions(self):
+        namespace = runpy.run_path(str(SCRIPTS / 'interactive-install.py'))
+        checker = namespace['collect'].__globals__['valid_cloudflare_file']
+        target = self.root / 'token.env'
+        target.write_text('CF_Token=' + 'a' * 40 + '\n')
+        target.chmod(0o644)
+        self.assertFalse(checker(target))
+        target.chmod(0o600)
+        link = self.root / 'token-link.env'
+        link.symlink_to(target)
+        self.assertFalse(checker(link))
+
+    def test_racknerd_preset_is_noninteractive_when_token_file_is_valid(self):
+        namespace = runpy.run_path(str(SCRIPTS / 'interactive-install.py'))
+        namespace['collect'].__globals__['valid_cloudflare_file'] = lambda path: True
+        destination = self.root / 'auto-server.env'
+        with patch.dict(os.environ, {'VPN_INSTALL_PRESET': 'racknerd'}), \
+             patch('os.uname', return_value=type('Uname', (), {'nodename': 'racknerd-test'})()):
+            namespace['collect'](ROOT, destination)
+        cfg = parse_env(destination)
+        self.assertEqual(cfg['BASE_DOMAIN'], 'btphost.com')
+        self.assertEqual(cfg['SERVER_ADDRESS'], 'reality-rn.btphost.com')
+        self.assertEqual(cfg['TLS_CERT_HOST'], 'web-rn.btphost.com')
+        self.assertEqual(cfg['SUBSCRIPTION_HOST'], 'sub-rn.btphost.com')
+        self.assertEqual(cfg['SUBSCRIPTION_PORT'], '8448')
+        self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o600)
 
     def test_ipv4_dns_identity_and_reality_target_probe(self):
         cfg = parse_env(ROOT / 'config/server-ipv4.env.example')

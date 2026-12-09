@@ -108,7 +108,7 @@ def config(state: Path) -> int:
     for label, key, _transports in PORTS:
         print(f"{label}: {values.get(key, '(not configured)')}")
     print("Cloudflare API token: [not displayed]")
-    print("ACME artifact SHA-256 pin: " + ("configured" if values.get("ACME_SHA256") else "not configured"))
+    print("ACME artifact SHA-256 pin: built-in and verified automatically")
     print("Cloudflare token file: " + ("configured" if values.get("CF_TOKEN_FILE") else "not configured"))
     print("\nPrivate keys, passwords, UUIDs and subscription tokens are not displayed by this command.")
     return 0

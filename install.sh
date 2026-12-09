@@ -8,9 +8,7 @@ if [[ ${1:-} == --help || ${1:-} == -h ]]; then
   echo 'Usage: sudo bash install.sh [--config /path/to/server.env]'
   exit 0
 fi
-if (( $# == 0 )); then
-  [[ -t 0 && -t 1 ]] || die 'Interactive installation requires a terminal. Use --config for automation.'
-else
+if (( $# != 0 )); then
   [[ $# == 2 && $1 == --config && -f $2 ]] || die 'Specify --config with an existing file.'
 fi
 need_root
@@ -39,32 +37,6 @@ done
   die 'Existing renewal timer.'
 if command -v apache2 >/dev/null; then die 'Existing Apache installation detected.'; fi
 if command -v nginx >/dev/null; then
-  # A prior pre6 deployment may have left the Debian Nginx package installed
-  # after its VPN site was removed. Adopt it only if package files are pristine,
-  # the service is stopped/disabled, and no non-default site configuration exists.
-  if [[ ! -f /var/lib/vpn-deploy-nginx-baseline ]]; then
-    [[ -f /etc/nginx/nginx.conf && -f /etc/nginx/sites-available/default &&
-       -d /etc/nginx/conf.d && -d /etc/nginx/sites-enabled ]] ||
-      die 'Nginx is present but its Debian package layout is incomplete; inspect it manually.'
-    [[ "$(dpkg-query -W -f='${Status}' nginx-common 2>/dev/null || true)" == 'install ok installed' ]] ||
-      die 'Nginx is not an installed Debian nginx-common package; refusing adoption.'
-    dpkg -V nginx-common >/dev/null 2>&1 ||
-      die 'Debian Nginx package files have been modified; refusing automatic adoption.'
-    ! systemctl is-active --quiet nginx && ! systemctl is-enabled --quiet nginx ||
-      die 'Existing Nginx service must be stopped and disabled before adoption.'
-    [[ -z "$(find /etc/nginx/conf.d -mindepth 1 -print -quit)" &&
-       -z "$(find /etc/nginx/sites-enabled -mindepth 1 ! -name default -print -quit)" ]] ||
-      die 'Existing Nginx site configuration detected; refusing automatic adoption.'
-    if [[ -L /etc/nginx/sites-enabled/default ]]; then
-      [[ "$(readlink -f /etc/nginx/sites-enabled/default)" == /etc/nginx/sites-available/default ]] ||
-        die 'Nginx default-site link points outside the Debian package default; refusing adoption.'
-    elif [[ -e /etc/nginx/sites-enabled/default ]]; then
-      die 'Nginx default-site entry is not the Debian package symlink; refusing adoption.'
-    fi
-    sha256sum /etc/nginx/nginx.conf /etc/nginx/sites-available/default > /var/lib/vpn-deploy-nginx-baseline
-    chmod 0600 /var/lib/vpn-deploy-nginx-baseline
-    echo 'Adopted pristine, disabled Debian Nginx package baseline.'
-  fi
   [[ -f /var/lib/vpn-deploy-nginx-baseline ]] &&
     sha256sum --status -c /var/lib/vpn-deploy-nginx-baseline &&
     ! systemctl is-active --quiet nginx &&
@@ -99,9 +71,6 @@ network_backup="$tmp/network-backup"
 bash "$HERE/scripts/network-optimization.sh" check "$network_mode" "$network_backup"
 target="$(value REALITY_TARGET)"
 sni="$(value REALITY_SNI)"
-if [[ "$mode" == domain ]]; then
-  [[ "$(value ACME_SHA256)" =~ ^[a-fA-F0-9]{64}$ ]] || die 'Set ACME_SHA256 for the pinned upstream tarball.'
-fi
 if [[ "$target" != 127.0.0.1:* ]]; then
   bash "$HERE/scripts/check-reality-target.sh" "$target" "$sni"
 fi
