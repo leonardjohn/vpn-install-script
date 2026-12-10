@@ -16,7 +16,7 @@ else
 fi
 bash -n "$ROOT/scripts/vpnctl"
 "$ROOT/scripts/vpnctl" --help >"$work/vpnctl-help"
-for command in status health logs restart config-test renew subscriptions credentials config ports; do
+for command in status health bbr version logs restart config-test renew subscriptions credentials config ports; do
   grep -q "$command" "$work/vpnctl-help"
 done
 # Verify installer wiring: both commands are collision-checked, installed privately,
@@ -88,6 +88,12 @@ def run(command, env=None):
     return subprocess.run([sys.executable, str(helper), command, "--state", str(state)],
                           text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
 
+metadata = state / "state.json"
+metadata.write_text(json.dumps({"version": "0.1.0-pre9.3"}))
+os.chmod(metadata, 0o600)
+result = run("version")
+assert result.returncode == 0 and result.stdout.splitlines() == ["Management version: 0.1.0-pre9.3", "Original deployment version (recorded): 0.1.0-pre9.3"]
+
 result = run("credentials")
 assert result.returncode == 0, result.stderr
 for value in ("reality-uuid-fixture", "xhttp-uuid-fixture", "trojan-password-fixture",
@@ -139,6 +145,32 @@ cred.unlink(); cred.write_text(json.dumps(secret_values)); os.chmod(cred, 0o600)
 server.unlink(); server.symlink_to(cred)
 result = run("config")
 assert result.returncode != 0 and "regular, non-symlink" in result.stderr
+# Run the CLI through a temporary state directory and stubbed host commands.
+(state / "scripts").mkdir()
+(state / "scripts/bbr.py").write_text('import sys; print("BBR action:", sys.argv[1])\n')
+for name in ("systemctl", "nginx", "xray", "sing-box"):
+    exe = fakebin / name
+    exe.write_text("#!/bin/sh\nexit 0\n")
+    exe.chmod(0o755)
+cli = work / "vpnctl-fixture"
+cli.write_text((root / "scripts/vpnctl").read_text()
+               .replace("STATE=/etc/vpn-deploy", "STATE=" + str(state))
+               .replace('[[ $(id -u) == 0 ]]', 'true')
+               .replace('/usr/local/bin/xray', str(fakebin / 'xray'))
+               .replace('/usr/local/bin/sing-box', str(fakebin / 'sing-box'))
+               .replace('python3 "$STATE/scripts/vpnctl-info.py"', f'python3 "{helper}"'))
+for command, options, expected in (
+    ("bbr", ["enable"], "BBR action: enable"),
+    ("bbr", ["disable"], "BBR action: disable"),
+    ("bbr", ["restore"], "BBR action: restore"),
+    ("bbr", ["status"], "BBR action: status"),
+    ("status", [], "BBR action: status"),
+    ("health", [], "BBR action: status"),
+    ("version", [], "Management version: 0.1.0-pre9.3"),
+):
+    result = subprocess.run(["bash", cli, command, *options], text=True, capture_output=True, env=env)
+    assert result.returncode == 0 and expected in result.stdout, result.stdout + result.stderr
+
 print("PASS: vpnctl credentials redaction, config redaction, private permissions, symlink refusal and listener detection")
 CHECK
 

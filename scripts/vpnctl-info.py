@@ -160,11 +160,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, default=Path("/etc/vpn-deploy"),
                         help=argparse.SUPPRESS)
-    parser.add_argument("command", choices=("credentials", "config", "ports"))
+    parser.add_argument("command", choices=("credentials", "config", "ports", "version"))
     args = parser.parse_args()
     state = args.state
     if state.is_symlink() or not state.is_dir():
         raise SystemExit("ERROR: deployment state directory is missing or unsafe")
+    if args.command == "version":
+        path = state / "state.json"
+        private_regular_file(path, "deployment metadata")
+        metadata = json.loads(path.read_text())
+        version = metadata.get("version") if isinstance(metadata, dict) else None
+        if not isinstance(version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-pre[0-9.]+)?", version):
+            raise SystemExit("ERROR: invalid deployment version metadata")
+        print("Management version: 0.1.0-pre9.3")
+        print(f"Original deployment version (recorded): {version}")
+        return 0
     if args.command == "credentials":
         return credentials(state)
     if args.command == "config":
@@ -176,5 +186,5 @@ if __name__ == "__main__":
     os.umask(0o077)
     try:
         sys.exit(main())
-    except (OSError, KeyError) as exc:
+    except (OSError, ValueError, KeyError) as exc:
         sys.exit(f"ERROR: inspection failed ({type(exc).__name__})")

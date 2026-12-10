@@ -17,8 +17,8 @@ printf 'OS: %s (%s)\n' "${PRETTY_NAME:-unknown}" "${VERSION_CODENAME:-unknown}"
 [[ "${ID:-}" == debian && "${VERSION_ID:-}" == 12 ]] || { echo 'ERROR: this release targets Debian 12 only.' >&2; exit 1; }
 printf 'Architecture: '; dpkg --print-architecture
 [[ "$(dpkg --print-architecture)" == amd64 ]] || { echo 'ERROR: this release currently targets amd64.' >&2; exit 1; }
-network_mode=$(PYTHONPATH="$ROOT/scripts" python3 -c 'import sys; from config_reader import parse_env; print(parse_env(sys.argv[1]).get("TCP_CONGESTION_CONTROL", "auto"))' "$CONFIG")
-bash "$ROOT/scripts/network-optimization.sh" check "$network_mode" /unused
+network_mode=$(PYTHONPATH="$ROOT/scripts" python3 -c 'import sys; from config_reader import parse_env; print(parse_env(sys.argv[1]).get("TCP_CONGESTION_CONTROL", "default"))' "$CONFIG")
+python3 "$ROOT/scripts/bbr.py" check "$network_mode"
 echo; echo '--- Package health ---'
 dpkg --audit
 apt-get check

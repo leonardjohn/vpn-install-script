@@ -96,7 +96,7 @@ def collect(root, destination):
                       else config['REALITY_SNI'] + ':443')
     config['REALITY_TARGET'] = ask('REALITY target hostname:port or configured local fallback',
                                    default_target)
-    config['TCP_CONGESTION_CONTROL'] = ask('TCP congestion control (auto/bbr/cubic)', 'auto')
+    config['TCP_CONGESTION_CONTROL'] = ask('TCP congestion control (default/auto/bbr/cubic)', 'default')
     with destination.open('x') as file:
         file.write(''.join(f'{key}={value}\n' for key, value in config.items()))
     os.chmod(destination, 0o600)

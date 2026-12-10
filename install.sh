@@ -66,9 +66,9 @@ command -v ss >/dev/null && command -v openssl >/dev/null ||
   { apt-get update; apt-get install -y iproute2 openssl ca-certificates; }
 mode="$(value ADDRESS_MODE)"
 network_mode="$(value TCP_CONGESTION_CONTROL)"
-network_mode="${network_mode:-auto}"
-network_backup="$tmp/network-backup"
-bash "$HERE/scripts/network-optimization.sh" check "$network_mode" "$network_backup"
+network_mode="${network_mode:-default}"
+network_backup="$STATE/bbr"
+python3 "$HERE/scripts/bbr.py" check "$network_mode"
 target="$(value REALITY_TARGET)"
 sni="$(value REALITY_SNI)"
 if [[ "$target" != 127.0.0.1:* ]]; then
@@ -123,7 +123,7 @@ rollback() {
     if [[ -L "$tmp/default-site" ]]; then
       mv -T "$tmp/default-site" /etc/nginx/sites-enabled/default
     fi
-    if ! bash "$HERE/scripts/network-optimization.sh" rollback "$network_mode" "$network_backup"; then
+    if [[ -d "$network_backup" ]] && ! python3 "$HERE/scripts/bbr.py" restore; then
       echo 'ERROR: Network rollback failed; inspect the retained backup.' >&2
       cp -a "$network_backup" /root/vpn-network-recovery-"$(date +%s)"
     fi
@@ -146,7 +146,7 @@ install -d -m 0711 "$STATE"
 install -d -m 0700 "$STATE/scripts"
 install -d -m 0750 -g vpncert "$TLS" "$TLS/shared"
 install -m 0600 "$CONFIG" "$STATE/server.env"
-install -m 0600 "$HERE"/scripts/{certificates.py,config_reader.py,validate-server-config.py,render_subscriptions.py,vpnctl-info.py} "$STATE/scripts/"
+install -m 0600 "$HERE"/scripts/{certificates.py,config_reader.py,validate-server-config.py,render_subscriptions.py,vpnctl-info.py,bbr.py} "$STATE/scripts/"
 install -m 0700 "$HERE/scripts/vpn-sub" "$STATE/scripts/vpn-sub"
 install -m 0700 "$HERE/scripts/vpnctl" "$STATE/scripts/vpnctl"
 for name in fullchain.pem private.key; do ln -s "current/$name" "$TLS/shared/$name"; done
@@ -243,15 +243,14 @@ if [[ -L /etc/nginx/sites-enabled/default ]]; then
 fi
 nginx -t
 systemctl daemon-reload
-bash "$HERE/scripts/network-optimization.sh" apply "$network_mode" "$network_backup"
-if [[ -d "$network_backup" ]]; then cp -a "$network_backup" "$STATE/network-backup"; fi
+python3 "$STATE/scripts/bbr.py" fresh "$network_mode"
 systemctl enable --now nginx
 if [[ "$target" == 127.0.0.1:* ]]; then
   bash "$HERE/scripts/check-reality-target.sh" "$target" "$sni"
 fi
 systemctl enable --now xray sing-box
 systemctl is-active --quiet xray && systemctl is-active --quiet sing-box || die 'VPN service failed to start.'
-printf '{"version":"0.1.0-pre9","address_mode":"%s","tcp_congestion_control":"%s"}\n' "$mode" "$network_mode" >"$STATE/state.json"
+printf '{"version":"0.1.0-pre9.3","address_mode":"%s","tcp_congestion_control":"%s"}\n' "$mode" "$network_mode" >"$STATE/state.json"
 systemctl enable --now vpn-cert-renew.timer
 ln -s "$STATE/scripts/vpn-sub" "$SUB_COMMAND"
 ln -s "$STATE/scripts/vpnctl" "$CTL_COMMAND"

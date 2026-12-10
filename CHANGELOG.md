@@ -1,3 +1,17 @@
+# v0.1.0-pre9.3
+
+### Final corrective revision
+
+- Added an in-place management upgrade with version and fingerprint checks, private backups, atomic file replacement, rollback and interruption recovery.
+- Separated management and original deployment version reporting in vpnctl.
+- Recorded the original pre9.3 candidate macOS runs separately from the corrected-source and package regressions.
+
+
+- Default fresh installs to persistent TCP BBR when supported and conflict-free. Retain explicit preserve, BBR and CUBIC policies.
+- Add enable, disable, status and restore commands to vpnctl and a standalone updater for existing deployments. Add kernel compatibility checks, protected state, conflict checks and transactional rollback.
+- Report the live TCP policy in vpnctl status and health and report the installed release version.
+- Add BBR and CLI regression coverage and a local archive workflow to the pinned bootstrap.
+
 # v0.1.0-pre8.2
 
 - Expanded subscription regression coverage to all six interactive menu choices, all three subscription URLs in both address modes, protocol QR decoding, complete exports, private permissions and collision protection.

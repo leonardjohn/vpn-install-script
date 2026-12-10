@@ -1,24 +1,54 @@
-# VPN Deployment Toolkit v0.1.0-pre9.2
+# VPN Deployment Toolkit v0.1.0-pre9.3
 
 Fresh-install toolkit for Debian 12 amd64 with systemd. The pre9.2 release improves the RackNerd installation path: when run as root on the established RackNerd host and the retained Cloudflare token file passes strict ownership, permission and format checks, it applies the known `btphost.com` hostnames and RackNerd port profile automatically. It does not ask for the DNS zone, hostnames, REALITY SNI, ACME email or ACME archive checksum. The ACME archive digest is pinned in code and verified automatically.
 
-## One-command installation
+## Install from the verified download
 
-Run this command as `root` on the configured RackNerd VPS:
+Download the release ZIP, standalone bootstrap and checksum manifest. Verify the downloads before invoking the bootstrap. A complete set can be checked with `sha256sum -c SHA256SUMS.txt` or `shasum -a 256 -c SHA256SUMS.txt` on macOS.
 
 ```bash
-curl -fsSL --proto '=https' --tlsv1.2 https://raw.githubusercontent.com/leonardjohn/vpn-install-script/v0.1.0-pre9.2/bootstrap.sh | bash
+bash bootstrap.sh --archive vpn-install-script-v0.1.0-pre9.3.zip --verify-only
+sudo bash bootstrap.sh --archive vpn-install-script-v0.1.0-pre9.3.zip
 ```
 
-The URL uses the version-specific `v0.1.0-pre9.2` tag, not the moving `main` branch. The bootstrap downloads the matching release payload over HTTPS, verifies its pinned SHA-256, rejects unsafe ZIP paths and file types, and only then starts the installer. The installer performs its own host, package, service, port, configuration, Cloudflare API and certificate checks. No check is skipped to make the command shorter.
+The bootstrap verifies its pinned SHA-256 and checks archive paths and entry types before installation. The installation ZIP is distributed separately from the bootstrap that pins its digest. The repo overlay contains changed and new paths relative to the supplied pre9.2 source, with paths relative to the repository root. The local archive workflow is available for this unpublished package.
 
-The RackNerd preset is selected only when the host identity is `racknerd-82e5e47` (or `VPN_INSTALL_PRESET=racknerd` is explicitly set) and `/root/.secrets/cloudflare/acme.env` is a root-owned, mode-0600 regular non-symlink file containing a syntactically valid `CF_Token`. The installer still validates the token and zone permissions against Cloudflare before requesting a certificate. If those conditions are not met, the installer does not silently assume the preset is safe; use a terminal and the guided configuration or supply a protected `server.env`.
+## TCP congestion control
 
-The one-command bootstrap requires root. When already logged in as root, do not prefix it with `sudo`. For a non-root shell, run it through `sudo bash` using a downloaded bootstrap file so the privilege boundary is explicit.
+| Fresh-install option | Effect |
+|---|---|
+| Omitted or `default` | Enables persistent BBR when the kernel and host configuration allow it. On conflict, unavailable BBR or a successfully rolled-back failure, the installer warns and preserves the prior policy. |
+| `auto` | Preserves the OS policy without attempting BBR or writing TCP settings. |
+| `bbr` | Requires BBR. Conflicts or failures stop installation. |
+| `cubic` | Requires CUBIC. Conflicts or failures stop installation. |
 
-## Local source checkout modes
+```bash
+sudo vpnctl bbr status
+sudo vpnctl bbr enable
+sudo vpnctl bbr disable
+sudo vpnctl bbr restore
+sudo vpnctl version
+```
 
-The Git source checkout also contains the standalone `bootstrap.sh` helper and its fixture tests. The release ZIP omits that script because it pins the ZIP digest and is distributed as a separate release asset. In a source checkout, `bash bootstrap.sh --preflight` runs the read-only host report, `bash bootstrap.sh --verify-only` verifies/extracts the remote payload, and `bash bootstrap.sh --config /path/to/server.env` installs from a protected config. `bash install.sh` runs the guided installer locally.
+`disable` selects persistent CUBIC. `restore` reinstates the original runtime algorithm saved before the first managed change and removes the toolkit's BBR policy files. Repeating an already-applied policy leaves its configuration and backup intact. `vpnctl status` and `vpnctl health` report the live algorithm, toolkit policy and policy drift. This manages Linux TCP congestion control. TUIC's existing protocol-specific configuration is independent.
+
+### Upgrade management tools on a verified pre9.2 deployment
+
+Verify the updater against the distributed manifest, then run:
+
+```bash
+sudo bash vpn-bbr-update.sh upgrade
+sudo vpnctl version
+sudo vpnctl bbr status
+```
+
+The upgrade replaces only `bbr.py`, `vpnctl-info.py`, and `vpnctl` in the installed scripts directory. It keeps the existing global launcher symlink and original deployment metadata. Version reporting shows the management release separately. The pre9.2 installer wrote `0.1.0-pre9` in its original deployment record. The upgrader accepts that legacy value only with the expected pre9.2 installed component fingerprints. An unmodified original pre9.3 candidate can also be updated. Unsupported metadata, unexpected paths, or modified components cause the upgrade to stop.
+
+The updater journals the original management files before the first replacement. A successful upgrade keeps the private backup in `/etc/vpn-deploy/management-upgrade/previous.json`. On an interrupted upgrade, rerun the same verified command. It checks for competing edits, restores the original files from the pending journal, and retries. It preserves any conflicting file and leaves the journal available for recovery.
+
+The upgrade does not change the TCP policy or invoke service, installer or certificate commands. To make a separate TCP policy change, use `vpnctl bbr` or the standalone updater's `status`, `enable`, `disable`, and `restore` actions. Existing sysctl rules for TCP congestion control, including legacy toolkit rules, are treated as conflicts and preserved.
+
+The manager checks the kernel's registered algorithms and tries to load the requested module if needed. Persistent files are `/etc/sysctl.d/99-vpn-bbr.conf` and, for BBR, `/etc/modules-load.d/vpn-bbr.conf`. The original runtime algorithm is stored in a private mode-0600 record under the mode-0700 `/etc/vpn-deploy/bbr` directory. Failed changes attempt to restore the previous runtime algorithm and managed files. A rollback failure retains the backup and reports the error. Restoration leaves loaded kernel modules in memory. Queue disciplines, MTU, firewall, SSH, and other sysctl keys are outside the manager's write scope.
 
 ## Set up the deployment
 
@@ -110,4 +140,4 @@ The interactive domain-mode and IPv4-mode templates retain the existing RackNerd
 
 On the previously configured RackNerd host (`racknerd-82e5e47`), when `/root/.secrets/cloudflare/acme.env` is a root-owned mode-0600 regular file containing a valid `CF_Token`, the installer selects the established `btphost.com` RackNerd profile automatically. It uses the existing RackNerd hostname and port preset, and does not ask for the zone, connection hostname, TLS hostname, subscription hostname, REALITY SNI, or ACME archive checksum. ACME email is optional. Token validity and zone access are still checked against the Cloudflare API before DNS-01 issuance.
 
-For other VPS hosts, the guided configuration remains available. The one-command bootstrap is pinned to the version-specific `v0.1.0-pre9.2` tag, downloads the matching release ZIP over HTTPS, verifies its pinned SHA-256, validates archive paths and entry types, and only then executes the installer.
+For other VPS hosts, the guided configuration remains available. Use the local pre9.3 archive and the verified bootstrap for the guided workflow.

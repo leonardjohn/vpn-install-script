@@ -3,13 +3,13 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 class NetworkTests(unittest.TestCase):
  def test_modes(self):
   for template in (ROOT/'config').glob('*.example'):
-   base=template.read_text().replace('TCP_CONGESTION_CONTROL=auto','')
+   base=template.read_text().replace('TCP_CONGESTION_CONTROL=default','')
    with tempfile.TemporaryDirectory() as d:
     p=pathlib.Path(d)/'server.env'
-    for mode in (None,'auto','bbr','cubic','bad',''):
+    for mode in (None,'default','auto','bbr','cubic','bad',''):
      p.write_text(base+('' if mode is None else '\nTCP_CONGESTION_CONTROL='+mode+'\n'))
      r=subprocess.run(['python3',str(ROOT/'scripts/validate-server-config.py'),str(p)],capture_output=True)
-     self.assertEqual(r.returncode==0,mode in (None,'auto','bbr','cubic'),r.stderr)
+     self.assertEqual(r.returncode==0,mode in (None,'default','auto','bbr','cubic'),r.stderr)
  def test_auto_no_changes(self):
   with tempfile.TemporaryDirectory() as d:
    p=pathlib.Path(d)/'backup'

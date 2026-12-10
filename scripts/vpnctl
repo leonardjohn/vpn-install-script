@@ -9,8 +9,10 @@ usage() {
 Usage: vpnctl <command> [arguments]
 
 Commands:
-  status                 Show service and renewal timer state
-  health                 Check service activity, configs and listeners
+  status                 Show version, TCP policy and service state
+  health                 Check services, configs, listeners and TCP policy
+  bbr <action>           Enable, disable, show status or restore TCP BBR
+  version                Show management and original deployment versions
   logs [service] [n]     Show recent journal entries (default: xray, 60)
   restart <service>      Restart xray, sing-box or nginx
   config-test            Validate Xray, sing-box and Nginx configuration
@@ -30,17 +32,35 @@ fail() { printf 'vpnctl: %s\n' "$*" >&2; exit 2; }
 [[ ${1:-} != -h && ${1:-} != --help && ${1:-} != help ]] || { usage; exit 0; }
 [[ $(id -u) == 0 ]] || fail 'run with sudo/root.'
 [[ -d "$STATE" && ! -L "$STATE" ]] || fail 'deployment state not found.'
+bbr() {
+  [[ -f "$STATE/scripts/bbr.py" && ! -L "$STATE/scripts/bbr.py" ]] || fail 'BBR helper is missing or unsafe.'
+  python3 "$STATE/scripts/bbr.py" "$@"
+}
+version() {
+  python3 "$STATE/scripts/vpnctl-info.py" version --state "$STATE"
+}
 cmd=${1:-}
 shift || true
 
 case "$cmd" in
   status)
     [[ $# == 0 ]] || fail 'status takes no arguments.'
+    version
     systemctl --no-pager --full status xray sing-box nginx vpn-cert-renew.timer || true
+    bbr status
+    ;;
+  version)
+    [[ $# == 0 ]] || fail 'version takes no arguments.'
+    version
+    ;;
+  bbr)
+    [[ $# == 1 && $1 =~ ^(enable|disable|status|restore)$ ]] || fail 'bbr requires enable, disable, status or restore.'
+    bbr "$1"
     ;;
   health)
     [[ $# == 0 ]] || fail 'health takes no arguments.'
     rc=0
+    version || rc=1
     for unit in xray sing-box nginx vpn-cert-renew.timer; do
       if systemctl is-active --quiet "$unit"; then printf 'PASS %s active\n' "$unit";
       else printf 'FAIL %s inactive\n' "$unit"; rc=1; fi
@@ -49,6 +69,7 @@ case "$cmd" in
     /usr/local/bin/sing-box check -c "$STATE/engine/sing-box/config.json" || rc=1
     nginx -t || rc=1
     ss -lntup || rc=1
+    bbr status || rc=1
     exit "$rc"
     ;;
   logs)

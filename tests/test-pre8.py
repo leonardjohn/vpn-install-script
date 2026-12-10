@@ -197,7 +197,7 @@ class Pre8Tests(unittest.TestCase):
             self.assertEqual(cfg['ADDRESS_MODE'], mode)
             self.assertEqual(cfg['TLS_CERT_HOST'], 'tls.example.com')
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
-            self.assertEqual(cfg['TCP_CONGESTION_CONTROL'], 'bbr' if mode == 'domain' else 'auto')
+            self.assertEqual(cfg['TCP_CONGESTION_CONTROL'], 'bbr' if mode == 'domain' else 'default')
         bad = ['ipv4', '192.168.1.1']
         self.assertNotEqual(self.interactive(bad, self.root / 'bad').returncode, 0)
         bad = prompts['ipv4'].copy()

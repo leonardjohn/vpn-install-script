@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Operational CLI for an installed VPN Deployment Toolkit instance.
+set -Eeuo pipefail
+umask 077
+STATE=/etc/vpn-deploy
+
+usage() {
+  cat <<'USAGE'
+Usage: vpnctl <command> [arguments]
+
+Commands:
+  status                 Show service and renewal timer state
+  health                 Check service activity, configs and listeners
+  logs [service] [n]     Show recent journal entries (default: xray, 60)
+  restart <service>      Restart xray, sing-box or nginx
+  config-test            Validate Xray, sing-box and Nginx configuration
+  renew                  Run the certificate renewal workflow now
+  subscriptions [args]   Run vpn-sub (e.g. urls, links, export --qr DIR)
+  credentials            Display VPN client credentials (sensitive)
+  config                 Show deployment configuration (secrets redacted)
+  ports                  Compare configured ports with active listeners
+  help                   Show this help
+
+Run with sudo. This CLI does not expose credentials by default and does not
+perform destructive replacement or uninstall operations.
+USAGE
+}
+
+fail() { printf 'vpnctl: %s\n' "$*" >&2; exit 2; }
+[[ ${1:-} != -h && ${1:-} != --help && ${1:-} != help ]] || { usage; exit 0; }
+[[ $(id -u) == 0 ]] || fail 'run with sudo/root.'
+[[ -d "$STATE" && ! -L "$STATE" ]] || fail 'deployment state not found.'
+cmd=${1:-}
+shift || true
+
+case "$cmd" in
+  status)
+    [[ $# == 0 ]] || fail 'status takes no arguments.'
+    systemctl --no-pager --full status xray sing-box nginx vpn-cert-renew.timer || true
+    ;;
+  health)
+    [[ $# == 0 ]] || fail 'health takes no arguments.'
+    rc=0
+    for unit in xray sing-box nginx vpn-cert-renew.timer; do
+      if systemctl is-active --quiet "$unit"; then printf 'PASS %s active\n' "$unit";
+      else printf 'FAIL %s inactive\n' "$unit"; rc=1; fi
+    done
+    /usr/local/bin/xray run -test -config "$STATE/engine/xray/config.json" || rc=1
+    /usr/local/bin/sing-box check -c "$STATE/engine/sing-box/config.json" || rc=1
+    nginx -t || rc=1
+    ss -lntup || rc=1
+    exit "$rc"
+    ;;
+  logs)
+    service=${1:-xray}; count=${2:-60}
+    [[ $# -le 2 ]] || fail 'logs accepts [service] [line-count].'
+    case "$service" in xray|sing-box|nginx|vpn-cert-renew) ;; *) fail 'unsupported service.' ;; esac
+    [[ "$count" =~ ^[1-9][0-9]{0,3}$ ]] || fail 'line-count must be 1..9999.'
+    exec journalctl --no-pager -u "$service" -n "$count"
+    ;;
+  restart)
+    [[ $# == 1 ]] || fail 'restart requires exactly one service.'
+    case "$1" in xray|sing-box|nginx) ;; *) fail 'only xray, sing-box or nginx can be restarted.' ;; esac
+    systemctl restart "$1"
+    systemctl is-active --quiet "$1" || fail "$1 did not become active."
+    printf 'PASS %s restarted and active\n' "$1"
+    ;;
+  config-test)
+    [[ $# == 0 ]] || fail 'config-test takes no arguments.'
+    /usr/local/bin/xray run -test -config "$STATE/engine/xray/config.json"
+    /usr/local/bin/sing-box check -c "$STATE/engine/sing-box/config.json"
+    nginx -t
+    ;;
+  renew)
+    [[ $# == 0 ]] || fail 'renew takes no arguments.'
+    exec systemctl start vpn-cert-renew.service
+    ;;
+  subscriptions)
+    [[ -x /usr/local/bin/vpn-sub ]] || fail 'vpn-sub is not installed.'
+    exec /usr/local/bin/vpn-sub "$@"
+    ;;
+  credentials|config|ports)
+    [[ $# == 0 ]] || fail "$cmd takes no arguments."
+    [[ -f "$STATE/scripts/vpnctl-info.py" && ! -L "$STATE/scripts/vpnctl-info.py" ]] || fail 'inspection helper is missing or unsafe.'
+    exec python3 "$STATE/scripts/vpnctl-info.py" "$cmd" --state "$STATE"
+    ;;
+  *) usage >&2; fail 'unknown command.' ;;
+esac

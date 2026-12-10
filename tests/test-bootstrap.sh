@@ -82,22 +82,28 @@ Path(destination).chmod(0o755)
 PY
 }
 
+fixture_hash() {
+  python3 -c 'import hashlib, pathlib, sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$1"
+}
+
 # The actual production ZIP digest is pinned in the committed bootstrap.
 grep -Eq "RELEASE_SHA256='[0-9a-f]{64}'" "$ROOT/bootstrap.sh"
 python3 - "$work/valid.zip" <<'PY'
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1], 'w', zipfile.ZIP_DEFLATED) as z:
-    z.writestr('vpn-install-script-v0.1.0-pre9.2/install.sh', '#!/bin/sh\n')
-    z.writestr('vpn-install-script-v0.1.0-pre9.2/scripts/server-preflight.sh', '#!/bin/sh\n')
-    z.writestr('vpn-install-script-v0.1.0-pre9.2/lib/common.sh', '# common\n')
+    z.writestr('vpn-install-script-v0.1.0-pre9.3/install.sh', '#!/bin/sh\n')
+    z.writestr('vpn-install-script-v0.1.0-pre9.3/scripts/server-preflight.sh', '#!/bin/sh\n')
+    z.writestr('vpn-install-script-v0.1.0-pre9.3/lib/common.sh', '# common\n')
 PY
-valid_hash="$(sha256sum "$work/valid.zip" | awk '{print $1}')"
+valid_hash="$(fixture_hash "$work/valid.zip")"
 base_bootstrap="$work/bootstrap.sh"
 make_test_bootstrap "$base_bootstrap" "$valid_hash"
 export PATH="$work/bin:$PATH"
 export VPN_BOOTSTRAP_FIXTURE="$work/valid.zip"
 "$base_bootstrap" --verify-only >"$work/verified.log"
-grep -q 'PASS: pre9.2 payload checksum-verified and safely extracted by v0.1.0-pre9.2 bootstrap.' "$work/verified.log"
+grep -q 'PASS: pre9.3 payload checksum-verified and safely extracted by v0.1.0-pre9.3 bootstrap.' "$work/verified.log"
+"$base_bootstrap" --archive "$work/valid.zip" --verify-only >"$work/offline.log"
+grep -q 'payload checksum-verified' "$work/offline.log"
 echo 'PASS: pinned release download, checksum verification and safe extraction'
 
 # Locally extracted source remains supported, but only from a complete release
@@ -134,12 +140,12 @@ echo 'PASS: checksum mismatch rejected before extraction'
 python3 - "$work/traversal.zip" <<'PY'
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1], 'w', zipfile.ZIP_DEFLATED) as z:
-    z.writestr('vpn-install-script-v0.1.0-pre9.2/install.sh', '#!/bin/sh\n')
-    z.writestr('vpn-install-script-v0.1.0-pre9.2/scripts/server-preflight.sh', '#!/bin/sh\n')
-    z.writestr('vpn-install-script-v0.1.0-pre9.2/lib/common.sh', '# common\n')
-    z.writestr('vpn-install-script-v0.1.0-pre9.2/../../escaped.txt', 'nope')
+    z.writestr('vpn-install-script-v0.1.0-pre9.3/install.sh', '#!/bin/sh\n')
+    z.writestr('vpn-install-script-v0.1.0-pre9.3/scripts/server-preflight.sh', '#!/bin/sh\n')
+    z.writestr('vpn-install-script-v0.1.0-pre9.3/lib/common.sh', '# common\n')
+    z.writestr('vpn-install-script-v0.1.0-pre9.3/../../escaped.txt', 'nope')
 PY
-traversal_hash="$(sha256sum "$work/traversal.zip" | awk '{print $1}')"
+traversal_hash="$(fixture_hash "$work/traversal.zip")"
 traversal_bootstrap="$work/bootstrap-traversal.sh"
 make_test_bootstrap "$traversal_bootstrap" "$traversal_hash"
 export VPN_BOOTSTRAP_FIXTURE="$work/traversal.zip"
@@ -154,15 +160,15 @@ echo 'PASS: ZIP path traversal rejected after digest verification'
 python3 - "$work/symlink.zip" <<'PY'
 import stat, sys, zipfile
 with zipfile.ZipFile(sys.argv[1], 'w', zipfile.ZIP_DEFLATED) as z:
-    z.writestr('vpn-install-script-v0.1.0-pre9.2/install.sh', '#!/bin/sh\n')
-    z.writestr('vpn-install-script-v0.1.0-pre9.2/scripts/server-preflight.sh', '#!/bin/sh\n')
-    z.writestr('vpn-install-script-v0.1.0-pre9.2/lib/common.sh', '# common\n')
-    info=zipfile.ZipInfo('vpn-install-script-v0.1.0-pre9.2/scripts/link')
+    z.writestr('vpn-install-script-v0.1.0-pre9.3/install.sh', '#!/bin/sh\n')
+    z.writestr('vpn-install-script-v0.1.0-pre9.3/scripts/server-preflight.sh', '#!/bin/sh\n')
+    z.writestr('vpn-install-script-v0.1.0-pre9.3/lib/common.sh', '# common\n')
+    info=zipfile.ZipInfo('vpn-install-script-v0.1.0-pre9.3/scripts/link')
     info.create_system=3
     info.external_attr=(stat.S_IFLNK | 0o777) << 16
     z.writestr(info, '../install.sh')
 PY
-symlink_hash="$(sha256sum "$work/symlink.zip" | awk '{print $1}')"
+symlink_hash="$(fixture_hash "$work/symlink.zip")"
 symlink_bootstrap="$work/bootstrap-symlink.sh"
 make_test_bootstrap "$symlink_bootstrap" "$symlink_hash"
 export VPN_BOOTSTRAP_FIXTURE="$work/symlink.zip"

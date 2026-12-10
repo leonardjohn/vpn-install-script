@@ -1,32 +1,34 @@
 #!/usr/bin/env bash
-# Secure remote bootstrap for the immutable pre9.2 release.
+# Secure remote bootstrap for the immutable pre9.3 release.
 # The release archive is pinned by SHA-256 and safely extracted before any
 # packaged code is executed. Verify the bootstrap script digest before running it as root.
 set -Eeuo pipefail
 umask 077
 
-readonly RELEASE_TAG='v0.1.0-pre9.2'
-readonly PAYLOAD_TAG='v0.1.0-pre9.2'
-readonly RELEASE_SHA256='40e0d2c5891d2686ebe24fc51abe48db2c22b441bf4c7bcda32dfe4f228a490b'
-readonly RELEASE_ROOT='vpn-install-script-v0.1.0-pre9.2'
+readonly RELEASE_TAG='v0.1.0-pre9.3'
+readonly PAYLOAD_TAG='v0.1.0-pre9.3'
+readonly RELEASE_SHA256='b5c30eea1b9638412994d09a7e9f2c4e6820a74db2a6a1af1b6121bc2a752f3e'
+readonly RELEASE_ROOT='vpn-install-script-v0.1.0-pre9.3'
 readonly RELEASE_URL="https://github.com/leonardjohn/vpn-install-script/releases/download/${PAYLOAD_TAG}/vpn-install-script-${PAYLOAD_TAG}.zip"
 
 usage() {
   cat <<USAGE
 VPN Deployment Toolkit secure bootstrap (${RELEASE_TAG})
 
-One-command installation (run as root):
-  curl -fsSL --proto '=https' --tlsv1.2 https://raw.githubusercontent.com/leonardjohn/vpn-install-script/v0.1.0-pre9.2/bootstrap.sh | bash
+One-command installation from the downloaded release:
+  sudo bash bootstrap.sh --archive vpn-install-script-v0.1.0-pre9.3.zip
+
+Verify a downloaded archive without installing:
+  bash bootstrap.sh --archive vpn-install-script-v0.1.0-pre9.3.zip --verify-only
 
 The bootstrap downloads a pinned release payload and verifies its SHA-256 before execution.
 
 Other commands:
   sudo bash bootstrap.sh --preflight
   sudo bash bootstrap.sh --config /path/to/server.env
-  sudo bash bootstrap.sh --verify-only
   sudo bash bootstrap.sh --help
 
-Remote mode downloads the pinned pre9.2 installation payload, verifies its SHA-256, validates
+Remote mode downloads the pinned pre9.3 installation payload, verifies its SHA-256, validates
 all archive paths and file types, and only then runs the installer. The RackNerd preset is automatic when its protected Cloudflare token file is valid. Existing
 managed deployments are refused; this is a fresh-install workflow.
 USAGE
@@ -36,6 +38,12 @@ fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 mode='install'
 config=''
+local_archive=''
+if [[ ${1:-} == --archive ]]; then
+  [[ $# -ge 2 && -f "$2" && ! -L "$2" ]] || fail 'Provide a regular, non-symlink ZIP archive.'
+  local_archive="$2"
+  shift 2
+fi
 case "${1:-}" in
   -h|--help) usage; exit 0 ;;
   --preflight) [[ $# == 1 ]] || fail '--preflight takes no additional arguments.'; mode='preflight' ;;
@@ -47,16 +55,18 @@ case "${1:-}" in
   *) usage >&2; fail 'Unknown option.' ;;
 esac
 
-[[ "$(id -u)" == 0 ]] || fail 'Run with sudo/root, for example: curl ... | sudo bash.'
+if [[ "$mode" != verify ]]; then
+[[ "$(id -u)" == 0 ]] || fail 'Run installation with sudo/root.'
 [[ -r /etc/os-release ]] || fail 'Cannot identify operating system.'
 . /etc/os-release
 [[ "$ID" == debian && "$VERSION_ID" == 12 ]] || fail 'Only Debian 12 is supported.'
 [[ "$(dpkg --print-architecture)" == amd64 ]] || fail 'Only amd64 is supported.'
 command -v systemctl >/dev/null && systemctl show-environment >/dev/null || fail 'A running systemd instance is required.'
+fi
 
 # Local extracted-release mode remains supported for offline/review workflows.
 source_file="${BASH_SOURCE[0]:-}"
-if [[ -n "$source_file" && -f "$source_file" && "$(basename -- "$source_file")" == bootstrap.sh ]]; then
+if [[ -z "$local_archive" && -n "$source_file" && -f "$source_file" && "$(basename -- "$source_file")" == bootstrap.sh ]]; then
   local_dir="$(cd -- "$(dirname -- "$source_file")" && pwd)"
   local_mode="$(stat -c '%a' "$local_dir" 2>/dev/null || printf '777')"
   if [[ -f "$local_dir/BUILD-INFO.txt" && ! -L "$local_dir/BUILD-INFO.txt" &&
@@ -73,7 +83,7 @@ if [[ -n "$source_file" && -f "$source_file" && "$(basename -- "$source_file")" 
 fi
 
 command -v python3 >/dev/null || fail 'python3 is required by the secure bootstrap; install it and retry.'
-if ! command -v curl >/dev/null; then
+if [[ -z "$local_archive" ]] && ! command -v curl >/dev/null; then
   command -v apt-get >/dev/null || fail 'curl is missing and apt-get is unavailable.'
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
@@ -90,14 +100,28 @@ archive="$work/release.zip"
 extract="$work/extracted"
 mkdir -m 0700 "$extract"
 
-printf '========== DOWNLOAD PINNED PRE9 PAYLOAD ==========\n'
-curl --disable --fail --location --silent --show-error \
-  --proto '=https' --proto-redir '=https' --tlsv1.2 \
-  --retry 3 --retry-delay 2 --output "$archive" "$RELEASE_URL"
+if [[ -n "$local_archive" ]]; then
+  cp -- "$local_archive" "$archive"
+else
+  printf '========== DOWNLOAD PINNED PRE9.3 PAYLOAD ==========\n'
+  curl --disable --fail --location --silent --show-error \
+    --proto '=https' --proto-redir '=https' --tlsv1.2 \
+    --retry 3 --retry-delay 2 --output "$archive" "$RELEASE_URL"
+fi
 [[ -s "$archive" ]] || fail 'Downloaded release archive is empty.'
 
 printf '========== VERIFY RELEASE SHA-256 ==========\n'
-actual_sha="$(sha256sum "$archive" | awk '{print $1}')"
+actual_sha="$(python3 - "$archive" <<'PYHASH'
+import hashlib
+import sys
+
+digest = hashlib.sha256()
+with open(sys.argv[1], 'rb') as archive:
+    for block in iter(lambda: archive.read(1024 * 1024), b''):
+        digest.update(block)
+print(digest.hexdigest())
+PYHASH
+)"
 [[ "$actual_sha" == "$RELEASE_SHA256" ]] || fail "Release checksum mismatch (expected ${RELEASE_SHA256}, got ${actual_sha})."
 printf 'PASS: Release SHA-256 verified.\n'
 
@@ -184,7 +208,7 @@ PY
 
 release_dir="$extract/$RELEASE_ROOT"
 if [[ "$mode" == verify ]]; then
-  printf 'PASS: pre9.2 payload checksum-verified and safely extracted by %s bootstrap.\n' "$RELEASE_TAG"
+  printf 'PASS: pre9.3 payload checksum-verified and safely extracted by %s bootstrap.\n' "$RELEASE_TAG"
   exit 0
 fi
 
