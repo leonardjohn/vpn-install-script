@@ -1,12 +1,16 @@
-Release: v0.1.0-pre9.3
-Revision: final corrective in-place management upgrade
-Baseline: user-supplied vpn-install-script-pre9.2-final-source(1).zip
-Source archive SHA-256: 627a5b41eb007c8b0e952d6471c5b5df0b0080b3be588d9c82e5b0cb7e96c78d
-Target OS: Debian 12 amd64 with systemd
-Xray: v26.10.31
-sing-box: v1.14.4
-acme.sh: v3.1.7; archive SHA-256 pinned in scripts/certificates.py
-RackNerd profile: reality 443; XHTTP 8443; AnyTLS 2053; Hysteria2 8444; TUIC 8445; Shadowsocks 8388; Trojan 8446; VMess 8447; subscription HTTPS 8448; fallback 9443
-Automatic RackNerd selection: hostname racknerd-82e5e47 plus root-owned mode-0600 Cloudflare token file
-No live VPS or public ACME issuance is claimed by local regression tests.
-Package prepared: 2026-12-10
+Product: VPN Deployment Toolkit Oracle edition
+Release: v0.1.0-oracle9-arm64
+Base: VPN Deployment Toolkit v0.1.0-pre9.3
+Target: Oracle Linux Server 9.x, aarch64, systemd
+Package manager: DNF
+Xray: v26.10.31, Linux ARM64 v8a release asset
+sing-box: v1.14.4, Linux ARM64 release asset
+acme.sh: v3.1.7, existing pinned source digest retained
+Protocols: VLESS REALITY, VLESS XHTTP, AnyTLS, Hysteria2, TUIC, Shadowsocks, Trojan, VMess WebSocket
+Security: SELinux remains enforcing; firewalld remains enabled
+Live VPS access: none
+Native Oracle Linux 9 ARM64 testing: not performed
+
+Oracle corrective package: qrfix3; fixes Oracle Linux 9.x VERSION_ID parsing.
+
+Pre10 architecture note: docs/MULTI-VPS-DNS-ARCHITECTURE.md specifies future multi-VPS DNS automation. It is not implemented in this build.

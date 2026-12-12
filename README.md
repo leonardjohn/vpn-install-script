@@ -1,11 +1,13 @@
-# VPN Deployment Toolkit v0.1.0-pre9.3
+# VPN Deployment Toolkit — Oracle Linux 9 ARM64
 
-Fresh installation targets Debian 12 amd64 with systemd. After verifying the downloads, use the standalone bootstrap with the local release archive.
+This is the separate Oracle Linux 9 ARM64 edition based on VPN Deployment Toolkit v0.1.0-pre9.3. It does not replace the Debian release.
 
-```bash
-sudo bash bootstrap.sh --archive vpn-install-script-v0.1.0-pre9.3.zip
-```
+Read [README-ORACLE.md](README-ORACLE.md) for platform requirements, installation, SELinux, firewalld and OCI network security requirements. Read [TEST-REPORT.md](TEST-REPORT.md) for executed tests and unverified live-host behavior.
 
-For an existing toolkit deployment, use `sudo bash vpn-bbr-update.sh upgrade` to install the corrected management tools without reinstalling. Use `sudo vpnctl status` to inspect a pre9.3 installation.
+The pre9.3 baseline documentation is retained in the `*-PRE9.3-BASELINE` files.
 
-See [README-UPDATE.md](README-UPDATE.md) for policy selection, restoration and release verification. See [TEST-REPORT.md](TEST-REPORT.md) for tested and pending scenarios.
+Oracle Linux 9.x version checks use VERSION_ID major component (e.g. 9.8).
+
+## Multi-VPS DNS architecture (pre10 design)
+
+The proposed provider/region/instance-aware Cloudflare DNS and per-instance wildcard certificate architecture is documented in [docs/MULTI-VPS-DNS-ARCHITECTURE.md](docs/MULTI-VPS-DNS-ARCHITECTURE.md). This is a design specification only; the `vpn-dns` commands and API integration are not implemented in the current Oracle qrfix3 source.

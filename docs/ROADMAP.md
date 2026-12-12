@@ -35,3 +35,15 @@
 - Validate bootstrap and `vpnctl` on a clean Debian 12 amd64 VPS.
 - Validate recovery from a deliberately interrupted installation on a disposable host.
 - Real-client end-to-end protocol tests remain required for each supported client/platform.
+
+
+## Proposed pre10 — Multi-VPS DNS and certificate automation
+
+See [MULTI-VPS-DNS-ARCHITECTURE.md](MULTI-VPS-DNS-ARCHITECTURE.md) for the architecture decision, naming standard, Cloudflare wildcard record model, OCI metadata adapter requirements, certificate scope, security controls, migration plan and acceptance tests. This work is planned and documented, not implemented in the current release.
+
+1. Implement a Cloudflare DNS manager with scoped token handling, ownership markers, local registration manifest, dry-run, locking and conflict-safe CRUD.
+2. Implement provider and region adapters, starting with OCI IMDSv2; never guess missing metadata.
+3. Integrate per-instance DNS-01 wildcard certificate issuance and renewal.
+4. Generate all eight protocol endpoints and subscription URLs from the registration manifest.
+5. Add idempotency, rollback, conflict, same-region multi-instance and certificate-SAN regression tests.
+6. Keep existing Debian and Oracle deployments unchanged unless an explicit migration is requested.
