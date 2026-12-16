@@ -29,6 +29,11 @@ def hostname(s):
         return False
     labels = s.split('.')
     return len(labels) >= 2 and not labels[-1].isdigit() and all(len(x) <= 63 and re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?', x) for x in labels)
+
+def within_zone(name, zone):
+    """Accept the zone apex or any true descendant, at any label depth."""
+    name, zone = name.lower(), zone.lower()
+    return name == zone or name.endswith('.' + zone)
 def port(k):
     need(k)
     if not re.fullmatch(r'[1-9][0-9]{0,4}', get(k)): raise SystemExit(f'ERROR: {k} must be a decimal port')
@@ -54,8 +59,8 @@ if mode == 'domain':
     if not hostname(base) or base != base.lower(): raise SystemExit('ERROR: BASE_DOMAIN must be a lowercase DNS zone')
     for k in ('SERVER_ADDRESS', 'TLS_CERT_HOST', 'SUBSCRIPTION_HOST'):
         name = get(k).lower()
-        if name != base and name.split('.', 1)[-1] != base:
-            raise SystemExit(f'ERROR: {k} must be the apex or one label below BASE_DOMAIN')
+        if not within_zone(name, base):
+            raise SystemExit(f'ERROR: {k} must be the apex or a subdomain of BASE_DOMAIN')
 else:
     try: ipaddress.IPv4Address(get('SERVER_ADDRESS'))
     except ValueError: raise SystemExit('ERROR: ipv4 mode requires a valid IPv4 SERVER_ADDRESS')
@@ -72,8 +77,8 @@ target_port = int(number)
 if host == '127.0.0.1':
     base = get('BASE_DOMAIN')
     sni = get('REALITY_SNI').lower()
-    if mode != 'domain' or (sni != base and sni.split('.', 1)[-1] != base):
-        raise SystemExit('ERROR: local REALITY target requires domain mode and an SNI covered by the wildcard or apex')
+    if mode != 'domain' or not within_zone(sni, base):
+        raise SystemExit('ERROR: local REALITY target requires domain mode and an SNI within BASE_DOMAIN')
 elif not hostname(host) or host.lower() in (get('SERVER_ADDRESS').lower(), 'localhost'):
     raise SystemExit('ERROR: external REALITY target must be a separate DNS hostname')
 for field, path in (('TLS_CERT_FILE', '/etc/ssl/vpn/shared/fullchain.pem'),

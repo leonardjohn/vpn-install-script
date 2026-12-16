@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import importlib.util, json, os, tempfile, unittest, stat
+import importlib.util, json, os, tempfile, unittest, stat, subprocess
 from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch
@@ -76,6 +76,28 @@ class DNSCoreTests(unittest.TestCase):
         self.assertIn('REALITY_SNI=web.',data); self.assertIn('TLS_CERT_HOST=web.',data)
         self.assertIn('SUBSCRIPTION_HOST=sub.',data); self.assertEqual(data.count('BASE_DOMAIN='),1)
         self.assertIn('SERVER_ADDRESS=old.example',backup.read_text())
+
+    def test_registered_nested_namespace_passes_config_validation(self):
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-phoenix-1','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        cfgpath=self.root/'server.env'
+        template=Path(__file__).resolve().parents[1]/'config'/'server.env.example'
+        cfgpath.write_text(template.read_text())
+        self.assertEqual(self.run_cli('configure','--config',str(cfgpath)),0)
+        values={}
+        for line in cfgpath.read_text().splitlines():
+            if line.strip() and not line.lstrip().startswith('#') and '=' in line:
+                k,v=line.split('=',1); values[k]=v
+        namespace=json.loads((self.state/'registration.json').read_text())['namespace']
+        self.assertEqual(values['BASE_DOMAIN'],'btphost.com')
+        self.assertEqual(values['SERVER_ADDRESS'],f'reality.{namespace}')
+        validator=Path(__file__).resolve().parents[1]/'scripts'/'validate-server-config.py'
+        good=subprocess.run([sys.executable,str(validator),str(cfgpath)],capture_output=True,text=True)
+        self.assertEqual(good.returncode,0,good.stderr+good.stdout)
+        cfgpath.write_text(cfgpath.read_text().replace(
+            f'reality.{namespace}',f'reality.{namespace}.evil-example.net'))
+        bad=subprocess.run([sys.executable,str(validator),str(cfgpath)],capture_output=True,text=True)
+        self.assertNotEqual(bad.returncode,0)
+        self.assertIn('subdomain of BASE_DOMAIN',bad.stderr+bad.stdout)
 
     def test_configured_instance_hostnames_flow_into_eight_protocol_profiles(self):
         self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-east','--domain','btphost.com','--public-ip','8.8.4.4','--token-file',str(self.token)),0)
