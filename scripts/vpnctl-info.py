@@ -172,8 +172,20 @@ def main():
         version = metadata.get("version") if isinstance(metadata, dict) else None
         if not isinstance(version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-pre[0-9.]+)?", version):
             raise SystemExit("ERROR: invalid deployment version metadata")
-        print("Management version: 0.1.0-pre9.3")
+        component_path = state / "component-state.json"
+        management_version = "0.1.0-pre9.3"
+        if os.path.lexists(component_path):
+            private_regular_file(component_path, "management component metadata")
+            component = json.loads(component_path.read_text())
+            candidate = component.get("version") if isinstance(component, dict) else None
+            if (not isinstance(candidate, str) or
+                    not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.+-]{0,63}", candidate) or
+                    component.get("deployment_version") != version):
+                raise SystemExit("ERROR: invalid management component metadata")
+            management_version = candidate
+        print(f"Management version: {management_version}")
         print(f"Original deployment version (recorded): {version}")
+        print(f"VPN Deployment Toolkit {version}")
         return 0
     if args.command == "credentials":
         return credentials(state)

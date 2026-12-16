@@ -1,16 +1,275 @@
-Product: VPN Deployment Toolkit Oracle edition
-Release: v0.1.0-oracle9-arm64
-Base: VPN Deployment Toolkit v0.1.0-pre9.3
-Target: Oracle Linux Server 9.x, aarch64, systemd
-Package manager: DNF
-Xray: v26.10.31, Linux ARM64 v8a release asset
-sing-box: v1.14.4, Linux ARM64 release asset
-acme.sh: v3.1.7, existing pinned source digest retained
-Protocols: VLESS REALITY, VLESS XHTTP, AnyTLS, Hysteria2, TUIC, Shadowsocks, Trojan, VMess WebSocket
-Security: SELinux remains enforcing; firewalld remains enabled
-Live VPS access: none
-Native Oracle Linux 9 ARM64 testing: not performed
+# CD2.2 candidate notice
 
-Oracle corrective package: qrfix3; fixes Oracle Linux 9.x VERSION_ID parsing.
+Not approved for production. See `CD2.2-VERIFICATION-REPORT.md` at the package root for current evidence and blockers. The following earlier material is retained as historical context.
 
-Pre10 architecture note: docs/MULTI-VPS-DNS-ARCHITECTURE.md specifies future multi-VPS DNS automation. It is not implemented in this build.
+VPN Deployment Toolkit: v0.1.0-pre10 Phase C/D2.2 security corrective build
+Release ID: 0.1.0-pre10-phase-cd2.2
+Build date: 2026-12-14
+
+PLATFORM SUPPORT
+Fresh installation: Debian 12 amd64 only (install.sh enforces Debian 12 and amd64).
+In-place management upgrade: Debian 12 amd64 or Oracle Linux 9 aarch64.
+Oracle artifact is upgrade-only; this source does not contain an Oracle fresh installer.
+The supplied legacy bootstrap.sh was pinned to pre9.3 and is excluded from pre10 packages. No pre10 standalone bootstrap is supplied.
+
+SUPPORTED UPGRADE BASELINES (MATCHED PAIRS ONLY)
+- state.json version 0.1.0-pre9 + vpnctl-info.py SHA-256 13ee09141c7d86ee8b38995454ce1b5f6ca2b94646759aeab80b4300d32dc2a4
+- state.json version 0.1.0-pre9.3 + vpnctl-info.py SHA-256 acccc3c8826f48638dcda69685e26ada63efcf496ca1144e7ea813de5468561d
+Mismatched pairs and unknown variants are rejected. Original state.json is retained unchanged.
+
+IMPLEMENTATION
+DNS registration is opt-in; Cloudflare wildcard A records are DNS-only with explicit ownership checks.
+Certificate integration supports per-instance wildcard ACME DNS-01 when a valid registration manifest exists.
+All eight VPN protocol profiles consume configured instance hostnames.
+CLI: scripts/vpn-dns wrapper -> scripts/vpn_dns.py.
+Production token and manifest checks require root ownership and restrictive permissions.
+Upgrade payload: certificates.py, vpn_dns.py, vpn-dns, vpnctl-info.py, component-state.json and the owned /usr/local/bin/vpn-dns link.
+Upgrade safety: no VPN engine restart, credential regeneration, certificate renewal, DNS mutation, firewall, qdisc, MTU or SSH mutation.
+
+PHASE C/D2 TESTS RUN IN BUILD ENVIRONMENT
+Pre10 transactional upgrade: 16/16 (includes actual uploaded RackNerd legacy helper fixture, successful pre9 migration, and mismatched-pair rejection).
+Installer integration: 9/9.
+Certificates: 7/7.
+DNS: 18/18.
+BBR: 11/11.
+Management upgrade: 9/9.
+Mihomo ML-KEM: 1/1.
+Network optimization: 4/4.
+Pre9 CLI regression: passed.
+Shell syntax and Python compilation for changed sources: passed.
+
+PRIOR NATIVE MACOS INTEL RUN
+The earlier Phase C/D1 native macOS run passed 82/82 Python tests. The Phase C/D2 additions have not yet been rerun on the user's Mac; only the new/affected suites were run in the build environment.
+
+NOT TESTED
+Native Oracle Linux 9 ARM64 host execution.
+Live RackNerd Debian 12 amd64 upgrade to the original Phase C/D2 completed; the Phase C/D2.1 follow-on has not been installed. Native Oracle Linux 9 ARM64 host execution and fresh-install certification remain untested.
+Live Cloudflare API mutation and public DNS propagation.
+Public ACME issuance/renewal.
+External VPN client traffic.
+Full pre8 QR-dependent regression in this build environment (qrencode and zbarimg unavailable); the pre8 interactive test did not complete in the build environment.
+Production deployment certification.
+
+No production VPS, Cloudflare zone, user local Git repository or GitHub repository was modified by this build.
+
+PRODUCTION VERIFICATION (USER-PROVIDED RACKNERD OUTPUT, 2026-12-13)
+Live Debian 12 amd64 management upgrade from recorded pre9 to pre10 Phase C/D2 completed. Original deployment state remained pre9; Xray, sing-box and nginx remained active; rollback backup retained. DNS registration deliberately remained inactive.
+
+POST-DEPLOYMENT CORRECTION
+Corrected scripts/vpn-dns to resolve its actual target path when invoked through /usr/local/bin/vpn-dns. Corrected wrapper SHA-256: aec806111aea9ffd69af21a1e08618e50806edd24c1c773f25f3ea8cfc904780. Component payload hash pin updated. The follow-on upgrader accepts the exact previous Phase C/D2 component metadata with either the original wrapper hash or the verified RackNerd hotfix hash.
+
+HISTORICAL MACOS INTEL FULL REGRESSION (USER-PROVIDED OUTPUT, 2026-12-14)
+Full tests/run-tests.sh completed successfully: 88 Python test cases and 11 shell verification checks passed (99 checks total). Suites: BBR 11/11; certificates 7/7; installer integration 10/10; management upgrade 9/9; Mihomo ML-KEM 1/1; network optimization 4/4; pre10 upgrade 18/18; pre8 10/10; DNS 18/18; bootstrap shell checks 5/5; installer metadata 3/3; pre9 CLI 3/3. git diff --check passed; Python syntax passed for 24 files.
+
+FOLLOW-ON TESTS
+New regression coverage: invocation through a public symlink and upgrade transition from both recognized previous Phase C/D2 component states. Results: pre10 upgrade 18/18; installer integration 10/10; certificates 7/7; DNS 18/18; BBR 11/11; management upgrade 9/9; Mihomo ML-KEM 1/1; installer metadata shell checks passed; changed-file Bash syntax and Python compilation passed. The targeted Python suites total 74 passes. Network-optimization suite timed out and is not counted; pre9 CLI test could not execute a non-executable `scripts/vpnctl` extracted from this ZIP and is not counted. Full QR-dependent runner was not completed.
+
+NOT TESTED
+Native Oracle Linux 9 ARM64 host execution; live Cloudflare mutation/propagation; public ACME issuance/renewal; external client traffic; QR-dependent full suite where qrencode/zbarimg are unavailable.
+
+CD2.1 EVIDENCE RECONCILIATION ADDENDUM (2026-12-14)
+This supplements, and does not erase, earlier build records.
+
+HISTORICAL USER-REPORTED NATIVE MACOS INTEL REGRESSION
+The user supplied a completed tests/run-tests.sh run: 88 Python test cases plus
+11 shell verification checks (99 reported checks). Suites: BBR 11/11;
+certificates 7/7; installer integration 10/10; management upgrade 9/9;
+Mihomo ML-KEM 1/1; network optimization 4/4; pre10 upgrade 18/18; pre8 10/10;
+DNS 18/18; bootstrap shell checks 5/5; installer metadata 3/3; pre9 CLI 3/3.
+git diff --check and Python syntax for 24 files also passed. This is
+user-provided evidence, not an independent rerun by the package builder.
+
+USER-REPORTED NATIVE ORACLE LINUX 9 ARM64 FIXTURE VERIFICATION
+Oracle Linux Server 9.8 aarch64, Python 3.9.25: package checksum/extraction,
+Python compilation, Bash syntax, upgrader help and package-content checks
+passed; isolated transactional fixtures passed 18/18. The Oracle host had no
+existing VPN deployment; tests used temporary directories. This is not a live
+Oracle migration or fresh-install certification.
+
+RACKNERD PRODUCTION HISTORY
+The user reported completion of the Phase C/D2 management upgrade on RackNerd
+Debian 12 amd64, preserving original deployment version 0.1.0-pre9. The
+subsequent public vpn-dns symlink wrapper correction was applied and its
+corrected hash verified:
+aec806111aea9ffd69af21a1e08618e50806edd24c1c773f25f3ea8cfc904780.
+Do not claim CD2.1 was subsequently deployed unless separately verified.
+
+PACKAGING-ENVIRONMENT LIMITATIONS
+The separate packaging-environment pre8 run stalled during interactive-install
+testing and did not complete. Its full QR-dependent runner could not be
+completed because qrencode and zbarimg were unavailable. Do not count these
+incomplete runs as passes.
+
+UNVERIFIED
+Live Oracle migration, Oracle fresh installation, live Cloudflare DNS
+mutation/propagation, public ACME issuance/renewal, and external VPN client
+traffic remain unverified. Fresh installation remains Debian 12 amd64 only;
+the Oracle package is upgrade-only.
+
+CD2.1 TEST-RUN CHRONOLOGY CLARIFICATION — 2026-12-14
+
+The test records above describe different source states and scopes; they must
+not be combined into one claim that the final CD2.1 source passed the complete
+macOS runner.
+
+1. Earlier complete macOS Intel run: the user reported 88 Python test cases
+   plus 11 shell verification checks (99 reported checks), including network
+   optimization 4/4 and pre9 CLI 3/3. This is historical evidence for the
+   source state used in that run.
+2. Later CD2.1 targeted run: the user reported 74 targeted Python passes.
+   Network optimization timed out and is not counted. The pre9 CLI test could
+   not execute the non-executable scripts/vpnctl extracted from that ZIP and
+   is not counted. The full QR-dependent runner was not completed.
+3. Native Oracle Linux 9.8 ARM64 isolated transaction fixtures: 18/18 passed
+   using Python 3.9.25 on a clean host with no existing VPN deployment.
+   This is fixture verification, not a live migration.
+4. RackNerd production history: Phase C/D2 was installed and its public
+   vpn-dns wrapper hotfix was verified. CD2.1 has not been installed there.
+
+Do not describe the earlier 99-check macOS run as a full regression of the
+later CD2.1 source. Keep each result attached to its actual run and scope.
+
+HISTORICAL SOURCE-REVISION QUALIFICATION — 2026-12-14
+
+The earlier 99-check macOS Intel regression is user-reported historical
+execution evidence. The exact Git commit/source revision used for that run
+was not recorded in the supplied evidence. Do not attribute that result to
+the later CD2.1 source tree or treat it as a rerun of the final release
+candidate. The separate CD2.1 targeted run and its incomplete checks are
+documented below.
+
+CD2.1 FINAL RELEASE ARTIFACT INTEGRITY AUDIT — 2026-12-14
+
+Recorded at: 2026-12-14 10:12:10 UTC
+Git HEAD at artifact audit: 9a729e07ebcc472c7acfbfcba1348bcf8175a89c
+Debian 12 amd64 package: vpn-install-script-v0.1.0-pre10-phase-cd2.1-debian12-amd64.zip; files=71; SHA256=3bb1cd098d3b7393f5402c8897f78730dc2b7fa5bbd569076832ec942bba75d5
+Oracle Linux 9 ARM64 upgrade package: vpn-pre10-upgrade-v0.1.0-pre10-phase-cd2.1-oracle9-aarch64.zip; files=17; SHA256=5fff17c75cb8a02d3a496379b3195ecf246b2ad6bb064f41e58150320706a032
+Artifact audit: ZIP CRC PASS; repository payload comparison PASS; Unix permission comparison PASS.
+Scope limitation: artifact integrity only; not a fresh runtime test or live Cloudflare/ACME/production migration verification.
+No Git commit or push was performed by the audit.
+
+CD2.2 SECURITY CORRECTIONS — 2026-12-14
+
+Cloudflare API destination is fixed to the official endpoint; VPN_DNS_CF_API_BASE is no longer used.
+DNS operation lock uses O_NOFOLLOW, fstat validation, root ownership, regular-file type, private permissions, single-link validation and exclusive flock.
+scripts/vpnctl mode normalized to 0755; confirm Git mode 100755 and rerun CLI regression.
+CD2.2 security regression tests added; results must be recorded only after execution.
+
+
+CD2.2 SECURITY CORRECTION ADDENDUM — 2026-12-14
+
+Release ID: 0.1.0-pre10-phase-cd2.2
+Scope:
+- Pin the exact CD2.2 vpn_dns.py payload SHA-256 in the transactional upgrader.
+- Accept the exact recognized CD2 and CD2.1 component metadata versions for
+  direct in-place upgrade, retaining the recorded original deployment version.
+- Correct isolated upgrade-test fixture setup and execute the installed
+  vpnctl-info.py copy in the simulated deployment.
+- Keep the Cloudflare API destination fixed to the official API endpoint.
+- Protect the DNS operation lock with O_NOFOLLOW, descriptor validation,
+  root ownership, regular-file type, restrictive permissions, single-link
+  validation and exclusive flock.
+- Normalize scripts/vpnctl to executable mode 0755.
+
+Independent tests completed in this review:
+- CD2.2 DNS security tests: 5/5 passed.
+- Pre10 transactional upgrade tests: 18/18 passed after the payload hash
+  and test-fixture corrections in the review workspace.
+- These are isolated local tests; they do not establish native Oracle host
+  execution, live Cloudflare API mutation, public DNS propagation, ACME
+  issuance/renewal, external VPN client traffic, or production migration.
+
+The complete DNS/profile regression suite was not run in this review because
+the separate scripts/render_subscriptions.py module was not included among
+the uploaded files. The uploaded scripts/render-subscriptions.py is only
+the command wrapper.
+
+## CD2.2 Cloudflare redirect and token-file hardening — 2026-12-14
+
+- Cloudflare API requests now use a dedicated urllib opener whose redirect handler refuses all HTTP redirects. A 3xx response is reported as a refused redirect; the bearer token is not replayed to a redirect target.
+- Cloudflare token files are opened with `O_NOFOLLOW` and validated through `fstat` on the opened descriptor. The file must be root-owned, regular, mode 0600 or stricter, have one hard link, and remain within the 64 KiB read limit.
+- DNS/profile regression tests were updated to mock the dedicated opener rather than patching `urlopen`.
+- Transactional upgrader's expected `vpn_dns.py` SHA-256 was updated to the exact corrected payload; old CD2/CD2.1 accepted metadata hash sets remain unchanged.
+
+Focused verification on the isolated Debian 13 build container: DNS/profile 24/24; transactional upgrade 19/19; security 9/9; BBR 11/11; certificates 7/7; installer integration 10/10; management upgrade 9/9; Mihomo ML-KEM 1/1; network optimization 4/4. Total: 94 passing Python tests across these nine suites.
+
+Limitations: the pre8 interactive suite did not complete in the combined run; its interactive-install case stalled after earlier test cases and some export collision subtests reported errors. The full QR-dependent runner was not run because `qrencode` and `zbarimg` are unavailable. The standalone bootstrap shell test is not applicable to this package because `bootstrap.sh` is absent. Oracle Linux 9 ARM64 native execution, live Cloudflare operations, public DNS propagation, ACME issuance/renewal and production migration remain unverified. These packages remain candidates, not approved production releases.
+
+## CD2.2 candidate-2 native macOS regression — user-supplied evidence (2026-12-15)
+
+The user supplied a complete `bash tests/run-tests.sh` execution log from macOS Intel (Darwin x86_64, macOS 26.4.1, Python 3.13.2). The run was performed from the extracted Debian 12 amd64 candidate package, not from a Git working tree.
+
+Python suites passed:
+
+| Suite | Result |
+|---|---:|
+| BBR | 11/11 |
+| CD2.2 security | 9/9 |
+| Certificates | 7/7 |
+| Installer integration | 10/10 |
+| Management upgrade | 9/9 |
+| Mihomo ML-KEM | 1/1 |
+| Network optimization | 4/4 |
+| Pre10 transactional upgrade | 19/19 |
+| Pre8 / QR | 10/10 |
+| DNS manager | 24/24 |
+| **Total** | **104/104** |
+
+Additional checks in the supplied log: Python syntax compilation passed for 25 files; installer metadata shell checks passed (3 checks); pre9 CLI shell checks passed (3 checks). The standalone bootstrap shell suite and bootstrap CLI checks were skipped because the standalone `bootstrap.sh` is not included in this installation payload. `git diff --check` was skipped because the extracted package directory is not a Git working tree; this result does not verify the user's current local repository whitespace state.
+
+This is user-supplied native macOS evidence for the exact extracted candidate-2 package. It supersedes earlier statements that the CD2.2 pre8/QR suite had not completed on the user's Mac. It does not establish native Debian 12 execution, Oracle Linux 9 ARM64 live upgrade, live Cloudflare DNS mutation/propagation, public ACME issuance/renewal, external client traffic, or production certification.
+
+
+CD2.2 CORRECTED SOURCE SNAPSHOT — CURRENT BUILD CANDIDATE
+Release ID: 0.1.0-pre10-phase-cd2.2
+Source archive SHA-256: 2578ff4069af5d828b6a5e2b338f3c39a4a8997e455614564e56add7715a7ec1
+
+Corrected payload SHA-256:
+- certificates.py: 5e634db0c66f0bfb2745da7dcc2c9e397f6f819e2d2dc29fdab0a40942917015
+- vpn_dns.py: 2d0cf11e4f75135ecd8ef32c688d138d1a5f7fd763ec9d785ca885f9568fd071
+- vpn-dns: aec806111aea9ffd69af21a1e08618e50806edd24c1c773f25f3ea8cfc904780
+- vpnctl-info.py: 8f033092c72a44eb3c4d2eb3e5cec3e8b70747bc08f6f1a297b5959220506de6
+
+Corrected-source targeted regression: 97/97 Python tests passed across nine suites (security 9, pre10 upgrade 22, DNS 24, installer integration 10, certificates 7, BBR 11, management upgrade 9, Mihomo ML-KEM 1, network optimization 4). Python compilation and Bash syntax passed. Bootstrap shell checks 5/5 and installer metadata shell checks 3/3 passed. The full pre8 QR-dependent runner and pre9 CLI shell test did not complete in this environment and are not counted. See CD2.2-VERIFICATION-REPORT.md and TEST-REPORT.md.
+
+This is not production certification. Native Debian 12 package regression evidence is available for the pre-documentation package (107/107 Python tests); Oracle Linux 9.8 ARM64 fixture validation passed 55/55. A live Oracle upgrade, live Cloudflare mutation, public DNS propagation, ACME issuance/renewal, external client traffic and production migration remain unverified. The earlier 104/104 macOS result belongs to a different candidate-2 source revision and is not attributed to this corrected source.
+
+
+CD2.2 FINAL PACKAGE REBUILD AUDIT
+Debian 12 amd64 package: 75 members; source byte/mode comparison PASS; ZIP CRC PASS.
+Oracle Linux 9 aarch64 upgrade-only package: 19 members; source byte/mode comparison PASS; ZIP CRC PASS.
+Shared package members: 19/19 identical. Extracted Debian package smoke: pre10 22/22, security 9/9, DNS 24/24. Extracted Oracle static smoke: Python compilation, Bash syntax and upgrader --help PASS.
+Full QR-dependent pre8 regression, pre9 CLI shell test, native platform host execution and live services remain incomplete/unverified.
+
+CD2.2 Oracle redirect error-path correction (2026-12-15): HTTP error formatting now safely handles an HTTPError without a readable response stream. The redirect regression asserts the redirect handler returns None and only the original Cloudflare API request is issued. This preserves fail-closed redirect handling and does not replay the bearer token. Native Oracle Linux 9 validation remains required.
+
+
+CD2.2 FINAL SOURCE REVIEW AND DOCUMENTATION RECONCILIATION — 2026-12-16
+
+The user-supplied final source review archive SHA-256 is:
+d447144e87e63651e842c3cb42dffd998948073002840d9b960218a0684874cb
+
+The corrected scripts/vpn_dns.py SHA-256 is:
+2d0cf11e4f75135ecd8ef32c688d138d1a5f7fd763ec9d785ca885f9568fd071
+The transactional upgrader pins this exact value. Do not substitute the
+superseded candidate working-tree hash 475fa83ce46cc778af7cd6e33ddcd9da3f39fd095ef0ede37e2ca0b1ed04a2c4.
+
+Corrected-source targeted test evidence remains 97/97 Python tests across
+nine suites, as detailed in TEST-REPORT.md and CD2.2-VERIFICATION-REPORT.md.
+This does not represent a completed full tests/run-tests.sh execution for
+the exact final rebuilt package. The earlier 104/104 macOS candidate-2 run
+belongs to a different source revision and is not attributed to this source.
+
+The user's post-restoration package/source audit reported:
+- Debian 12 amd64: 75/75 members matched content and Unix modes.
+- Oracle Linux 9 aarch64 upgrade-only package: 19/19 members matched content
+  and Unix modes.
+- Both package SHA-256 values at that audit were recorded in
+  SHA256SUMS-CD2.2.txt. These hashes identify the audited pre-documentation-
+  reconciliation ZIPs; rebuilds after this documentation overlay will have
+  new package hashes and must replace the sidecar manifest.
+
+No commit, push, tag, GitHub release, or production upgrade is claimed by
+this addendum. Native Oracle Linux 9 ARM64 execution of this corrected CD2.2
+source, live Cloudflare mutation/propagation, public ACME issuance/renewal,
+and external VPN traffic remain unverified.

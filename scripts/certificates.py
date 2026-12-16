@@ -19,6 +19,7 @@ import urllib.request
 from config_reader import parse_env
 
 STATE = Path('/etc/vpn-deploy')
+DNS_REGISTRATION = Path('/etc/vpn-dns/registration.json')
 SHARED = Path('/etc/ssl/vpn/shared')
 PEM = re.compile(rb'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----', re.S)
 ACME_VERSION = '3.1.7'
@@ -34,6 +35,23 @@ def run(*args, **kwargs):
 
 def capture(*args, **kwargs):
     return run(*args, stdout=subprocess.PIPE, **kwargs).stdout
+
+
+def dns_registration():
+    path = DNS_REGISTRATION
+    if not path.exists():
+        return None
+    if path.is_symlink() or not path.is_file():
+        raise ValueError('Unsafe DNS registration manifest path')
+    info = path.stat()
+    if info.st_uid != 0 or stat.S_IMODE(info.st_mode) != 0o600:
+        raise ValueError('DNS registration manifest must be root-owned mode 0600')
+    manifest = json.loads(path.read_text())
+    namespace = manifest.get('namespace', '')
+    expected = f"{manifest.get('instance_id')}.{manifest.get('region')}.{manifest.get('provider')}.{manifest.get('zone_name')}"
+    if manifest.get('state') != 'registered' or namespace != expected:
+        raise ValueError('DNS registration manifest is incomplete or inconsistent')
+    return manifest
 
 
 def verify(candidate, cfg, ca):
@@ -55,12 +73,21 @@ def verify(candidate, cfg, ca):
         san = capture('openssl', 'x509', '-in', leaf, '-noout', '-ext', 'subjectAltName')
         san = {item.strip() for item in san.decode().partition('\n')[2].split(',')}
         if cfg['ADDRESS_MODE'] == 'domain':
-            base = cfg['BASE_DOMAIN']
-            required = {f'DNS:{base}', f'DNS:*.{base}'}
-            identities = [('hostname', cfg[k]) for k in
-                          ('BASE_DOMAIN', 'SERVER_ADDRESS', 'TLS_CERT_HOST', 'SUBSCRIPTION_HOST')]
-            if cfg['REALITY_TARGET'].startswith('127.0.0.1:'):
-                identities.append(('hostname', cfg['REALITY_SNI']))
+            registration = dns_registration()
+            if registration:
+                wildcard = '*.' + registration['namespace']
+                required = {'DNS:' + wildcard}
+                identities = [('hostname', cfg[k]) for k in
+                              ('SERVER_ADDRESS', 'TLS_CERT_HOST', 'SUBSCRIPTION_HOST') if cfg.get(k)]
+                if cfg['REALITY_TARGET'].startswith('127.0.0.1:'):
+                    identities.append(('hostname', cfg['REALITY_SNI']))
+            else:
+                base = cfg['BASE_DOMAIN']
+                required = {f'DNS:{base}', f'DNS:*.{base}'}
+                identities = [('hostname', cfg[k]) for k in
+                              ('BASE_DOMAIN', 'SERVER_ADDRESS', 'TLS_CERT_HOST', 'SUBSCRIPTION_HOST')]
+                if cfg['REALITY_TARGET'].startswith('127.0.0.1:'):
+                    identities.append(('hostname', cfg['REALITY_SNI']))
         else:
             ip = cfg['SERVER_ADDRESS']
             required = {f'IP Address:{ip}'}
@@ -206,18 +233,23 @@ def install_acme(cfg, home):
 
 def domain_cert(cfg, source, initial):
     home = STATE / 'acme'
-    base = cfg['BASE_DOMAIN']
-    if initial:
-        env = cloudflare(cfg)
-        install_acme(cfg, home)
+    registration = dns_registration()
+    if registration:
+        # A per-instance wildcard covers each one-label protocol endpoint only.
+        domains = ('*.' + registration['namespace'],)
     else:
-        env = cloudflare(cfg)
+        base = cfg['BASE_DOMAIN']
+        domains = (base, '*.' + base)
+    env = cloudflare(cfg)
+    if initial:
+        install_acme(cfg, home)
     acme = ['sh', home / 'acme.sh', '--home', home, '--config-home', home,
             '--server', 'letsencrypt']
     if initial:
-        run(*acme, '--issue', '--dns', 'dns_cf', '--keylength', 'ec-256',
-            '-d', base, '-d', '*.' + base, env=env)
-        run(*acme, '--install-cert', '--ecc', '-d', base,
+        issue = [*acme, '--issue', '--dns', 'dns_cf', '--keylength', 'ec-256']
+        for domain in domains: issue += ['-d', domain]
+        run(*issue, env=env)
+        run(*acme, '--install-cert', '--ecc', '-d', domains[0],
             '--key-file', source / 'private.key',
             '--fullchain-file', source / 'fullchain.pem')
     else:

@@ -1,14 +1,11 @@
-# Pre5 test report
+# Test report location
 
-Build-time checks executed in the artifact-generation environment:
+This path is retained as a compatibility pointer for older documentation
+and tooling. It is not a current test report.
 
-- `bash -n` on all shell scripts: PASS
-- `python3 -m py_compile` on all Python scripts: PASS
-- ZIP integrity: PASS
-- Lockfile contains exact version tags and asset names: PASS
-- Installer safety guards (root, Debian 12, amd64, no overwrite): reviewed
-- Release download and SHA-256 verification: NOT executed here (build environment has no outbound DNS/network access)
-- Actual Xray/sing-box binary execution: NOT executed here
-- Native `xray run -test` / `sing-box check`: NOT executed here
+The current pre10 Phase C/D2.2 corrected-source test evidence is maintained
+in the repository-root `TEST-REPORT.md`. Release-specific verification and
+limitations are in the repository-root `CD2.2-VERIFICATION-REPORT.md`.
 
-The next step is to run the binary-only installer on the clean RackNerd server, then share its output. That will establish the exact binary versions and allow the next milestone to perform native configuration validation. No server has been modified by building this archive.
+Historical pre5 verification text is not applicable to the pre10 CD2.2
+release and must not be used as evidence for this release.

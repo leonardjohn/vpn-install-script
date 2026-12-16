@@ -31,7 +31,33 @@ class CertificateTests(unittest.TestCase):
         self.cfg = parse_env(ROOT / 'config/server-ipv4.env.example')
         self.addCleanup(setattr, cert, 'STATE', cert.STATE)
         self.addCleanup(setattr, cert, 'SHARED', cert.SHARED)
+        self.addCleanup(setattr, cert, 'DNS_REGISTRATION', cert.DNS_REGISTRATION)
         cert.STATE, cert.SHARED = self.state, self.shared
+        cert.DNS_REGISTRATION = self.state / 'dns' / 'registration.json'
+        # Simulate root ownership for temporary manifest fixtures on macOS;
+        # retain the actual permission bits so insecure-mode tests remain meaningful.
+        # Intercept os.stat (not pathlib.Path.stat) because Python 3.13
+        # concrete Path subclasses may bypass a patched pathlib base method.
+        # Only isolated fixture paths receive simulated uid 0; mode bits remain real.
+        real_stat = os.stat
+        def fixture_stat(path, *args, **kwargs):
+            result = real_stat(path, *args, **kwargs)
+            try:
+                inside = Path(path).is_relative_to(self.state)
+            except (TypeError, ValueError):
+                inside = False
+            if inside:
+                class FixtureStat:
+                    def __init__(self, original):
+                        self._original = original
+                        self.st_uid = 0
+                    def __getattr__(self, name):
+                        return getattr(self._original, name)
+                return FixtureStat(result)
+            return result
+        self.statpatch = patch.object(os, 'stat', side_effect=fixture_stat)
+        self.statpatch.start()
+        self.addCleanup(self.statpatch.stop)
         self.ca = cert.ipv4_cert(self.cfg, self.inbox, True)
 
     def test_chain_rejects_wrong_ip_key_and_root(self):
@@ -79,6 +105,44 @@ class CertificateTests(unittest.TestCase):
             else:
                 with self.assertRaisesRegex(ValueError, 'SAN'):
                     cert.verify(self.inbox, domain, self.ca)
+
+    def test_registered_instance_uses_only_its_wildcard_certificate(self):
+        manifest_dir=self.state/'dns'; manifest_dir.mkdir()
+        namespace='oc-test1.us-phoenix-1.oracle.btphost.com'
+        manifest={'state':'registered','instance_id':'oc-test1','region':'us-phoenix-1',
+                  'provider':'oracle','zone_name':'btphost.com','namespace':namespace}
+        manifest_path=manifest_dir/'registration.json'; manifest_path.write_text(json.dumps(manifest)); manifest_path.chmod(0o600)
+        domain=parse_env(ROOT/'config/server.env.example')
+        domain.update({'SERVER_ADDRESS':'reality.'+namespace,'REALITY_SNI':'web.'+namespace,
+                       'TLS_CERT_HOST':'web.'+namespace,'SUBSCRIPTION_HOST':'sub.'+namespace})
+        captured=[]
+        def fake_run(*args,**kwargs): captured.append((args,kwargs))
+        with patch.object(cert,'cloudflare',return_value={'CF_Token':'unit'}), patch.object(cert,'install_acme') as install, patch.object(cert,'run',side_effect=fake_run):
+            cert.domain_cert(domain,self.inbox,True)
+        issue=next(args for args,kw in captured if '--issue' in args)
+        self.assertIn('-d',issue); self.assertIn('*.'+namespace,issue)
+        self.assertNotIn('btphost.com', [issue[i+1] for i,x in enumerate(issue[:-1]) if x=='-d'])
+        self.assertEqual(install.call_count,1)
+
+    def test_registered_instance_certificate_verifier_requires_namespace_wildcard(self):
+        manifest_dir=self.state/'dns'; manifest_dir.mkdir()
+        namespace='oc-test1.us-phoenix-1.oracle.btphost.com'
+        manifest={'state':'registered','instance_id':'oc-test1','region':'us-phoenix-1',
+                  'provider':'oracle','zone_name':'btphost.com','namespace':namespace}
+        mp=manifest_dir/'registration.json'; mp.write_text(json.dumps(manifest)); mp.chmod(0o600)
+        domain=parse_env(ROOT/'config/server.env.example')
+        domain.update({'SERVER_ADDRESS':'reality.'+namespace,'REALITY_SNI':'web.'+namespace,
+                       'TLS_CERT_HOST':'web.'+namespace,'SUBSCRIPTION_HOST':'sub.'+namespace})
+        req=self.inbox/'registered.csr'; ext=self.inbox/'registered.ext'
+        cert.run('openssl','req','-new','-key',self.inbox/'private.key','-subj','/CN=*.'+namespace,'-out',req)
+        def make(names):
+            ext.write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\nsubjectAltName='+names+'\n')
+            cert.run('openssl','x509','-req','-in',req,'-CA',self.ca,'-CAkey',self.state/'ipv4-ca.key','-days','10','-extfile',ext,'-out',self.inbox/'fullchain.pem')
+        make('DNS:*.'+namespace)
+        cert.verify(self.inbox,domain,self.ca)
+        make('DNS:*.btphost.com')
+        with self.assertRaisesRegex(ValueError,'SAN'):
+            cert.verify(self.inbox,domain,self.ca)
 
     def test_real_tls_handshake(self):
         server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

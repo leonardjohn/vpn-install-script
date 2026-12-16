@@ -19,6 +19,8 @@ exec 9>/run/lock/vpn-deploy-install.lock
 flock -n 9 || die 'Another toolkit installation is running.'
 SUB_COMMAND=/usr/local/bin/vpn-sub
 CTL_COMMAND=/usr/local/bin/vpnctl
+DNS_COMMAND=/usr/local/bin/vpn-dns
+[[ ! -e "$DNS_COMMAND" && ! -L "$DNS_COMMAND" ]] || die "Refusing to replace existing $DNS_COMMAND"
 STATE=/etc/vpn-deploy
 TLS=/etc/ssl/vpn
 NGINX=/etc/nginx/conf.d/vpn-deploy.conf
@@ -120,6 +122,7 @@ rollback() {
     rm -f "$NGINX" "${paths[@]:3:4}"
     if [[ "$(readlink "$SUB_COMMAND")" == "$STATE/scripts/vpn-sub" ]]; then rm -f "$SUB_COMMAND"; fi
     if [[ "$(readlink "$CTL_COMMAND")" == "$STATE/scripts/vpnctl" ]]; then rm -f "$CTL_COMMAND"; fi
+    if [[ "$(readlink "$DNS_COMMAND")" == "$STATE/scripts/vpn-dns" ]]; then rm -f "$DNS_COMMAND"; fi
     if [[ -L "$tmp/default-site" ]]; then
       mv -T "$tmp/default-site" /etc/nginx/sites-enabled/default
     fi
@@ -146,9 +149,10 @@ install -d -m 0711 "$STATE"
 install -d -m 0700 "$STATE/scripts"
 install -d -m 0750 -g vpncert "$TLS" "$TLS/shared"
 install -m 0600 "$CONFIG" "$STATE/server.env"
-install -m 0600 "$HERE"/scripts/{certificates.py,config_reader.py,validate-server-config.py,render_subscriptions.py,vpnctl-info.py,bbr.py} "$STATE/scripts/"
+install -m 0600 "$HERE"/scripts/{certificates.py,config_reader.py,validate-server-config.py,render_subscriptions.py,vpnctl-info.py,bbr.py,vpn_dns.py} "$STATE/scripts/"
 install -m 0700 "$HERE/scripts/vpn-sub" "$STATE/scripts/vpn-sub"
 install -m 0700 "$HERE/scripts/vpnctl" "$STATE/scripts/vpnctl"
+install -m 0700 "$HERE/scripts/vpn-dns" "$STATE/scripts/vpn-dns"
 for name in fullchain.pem private.key; do ln -s "current/$name" "$TLS/shared/$name"; done
 python3 "$STATE/scripts/certificates.py" initial
 
@@ -251,8 +255,22 @@ fi
 systemctl enable --now xray sing-box
 systemctl is-active --quiet xray && systemctl is-active --quiet sing-box || die 'VPN service failed to start.'
 printf '{"version":"0.1.0-pre9.3","address_mode":"%s","tcp_congestion_control":"%s"}\n' "$mode" "$network_mode" >"$STATE/state.json"
+python3 - "$STATE" <<'PYTHON'
+import hashlib, json, os, sys
+from pathlib import Path
+state=Path(sys.argv[1])
+names=("certificates.py", "vpn_dns.py", "vpn-dns", "vpnctl-info.py")
+components={name:hashlib.sha256((state/"scripts"/name).read_bytes()).hexdigest() for name in names}
+metadata={"version":"0.1.0-pre10-phase-cd2.2", "deployment_version":"0.1.0-pre9.3", "components":components}
+path=state/"component-state.json"
+fd=os.open(path, os.O_WRONLY|os.O_CREAT|os.O_EXCL, 0o600)
+with os.fdopen(fd,"w") as file:
+    json.dump(metadata,file,sort_keys=True,indent=2); file.write("\n"); file.flush(); os.fsync(file.fileno())
+os.chmod(path,0o600)
+PYTHON
 systemctl enable --now vpn-cert-renew.timer
 ln -s "$STATE/scripts/vpn-sub" "$SUB_COMMAND"
 ln -s "$STATE/scripts/vpnctl" "$CTL_COMMAND"
+ln -s "$STATE/scripts/vpn-dns" "$DNS_COMMAND"
 rm -f /var/lib/vpn-deploy-nginx-baseline
 log 'VPN services installed. Run the deployment acceptance checks in README-UPDATE.md.'

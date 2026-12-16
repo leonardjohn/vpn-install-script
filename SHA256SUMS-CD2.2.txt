@@ -1,0 +1,6 @@
+# CD2.2 package checksums
+# PROVISIONAL: these are the pre-documentation-overlay package hashes.
+# Rebuild both packages after applying the documentation overlay, then replace
+# this manifest with the newly calculated hashes before publication.
+1acdf62efa970109467c3d335c7827719a4f0c2f46139dd6dae61dc95890fd52  vpn-install-script-v0.1.0-pre10-phase-cd2.2-debian12-amd64-redirectfix.zip
+70f8c55ab65c9b40cde72e8fe18b0ff7667c49a1881a0ac32d08767dc2e0417b  vpn-pre10-upgrade-v0.1.0-pre10-phase-cd2.2-oracle9-aarch64-redirectfix.zip

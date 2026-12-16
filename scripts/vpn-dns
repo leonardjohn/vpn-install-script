@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+SCRIPT="$(readlink -f -- "${BASH_SOURCE[0]}")"
+HERE="$(cd -- "$(dirname -- "$SCRIPT")" && pwd -P)"
+exec python3 "$HERE/vpn_dns.py" "$@"

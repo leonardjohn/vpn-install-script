@@ -1,0 +1,2 @@
+3bb1cd098d3b7393f5402c8897f78730dc2b7fa5bbd569076832ec942bba75d5  vpn-install-script-v0.1.0-pre10-phase-cd2.1-debian12-amd64.zip
+5fff17c75cb8a02d3a496379b3195ecf246b2ad6bb064f41e58150320706a032  vpn-pre10-upgrade-v0.1.0-pre10-phase-cd2.1-oracle9-aarch64.zip

@@ -1,0 +1,60 @@
+
+PACKAGE: /Users/lixj/Downloads/vpn-install-script-v0.1.0-pre10-phase-cd2.2-debian12-amd64-redirectfix.zip
+SHA256: 1acdf62efa970109467c3d335c7827719a4f0c2f46139dd6dae61dc95890fd52
+FILES: 75; MATCHED: 75; ERRORS: 0
+PASS: package/source content and mode parity
+
+PACKAGE: /Users/lixj/Downloads/vpn-pre10-upgrade-v0.1.0-pre10-phase-cd2.2-oracle9-aarch64-redirectfix.zip
+SHA256: 70f8c55ab65c9b40cde72e8fe18b0ff7667c49a1881a0ac32d08767dc2e0417b
+FILES: 19; MATCHED: 19; ERRORS: 0
+PASS: package/source content and mode parity
+
+GIT:
+HEAD (exit 0):
+9a729e07ebcc472c7acfbfcba1348bcf8175a89c
+BRANCH (exit 0):
+main
+STATUS (exit 0):
+ M BUILD-INFO.txt
+ M CHANGELOG.md
+ A PHASE-CD2.1-APPLY-INSTRUCTIONS.md
+ A PLATFORM-SUPPORT.md
+ A PRE10-VERIFICATION-REPORT.md
+ A RACKNERD-PRODUCTION-VERIFICATION.md
+ A README-PRE10-PHASE-CD2.1.md
+ M README-UPDATE.md
+ M README.md
+ A SHA256SUMS-CD2.1.txt
+ M TEST-REPORT.md
+ M docs/MULTI-VPS-DNS-ARCHITECTURE.md
+ A docs/PRE10-UPGRADE.md
+ A docs/RELEASE-INTEGRITY-REPORT.md
+ M docs/TEST-REPORT.md
+ A docs/images/multi-vps-dns-onboarding.png
+ M install.sh
+ M scripts/certificates.py
+ A scripts/pre10-upgrade.py
+ A scripts/vpn-dns
+ A scripts/vpn_dns.py
+ M scripts/vpnctl-info.py
+ A tests/fixtures/pre10-upgrade/vpnctl-info.py.baseline
+ A tests/fixtures/pre10-upgrade/vpnctl-info.py.pre9-legacy
+ M tests/run-tests.sh
+ M tests/test-certificates.py
+ A tests/test-installer-integration.py
+ A tests/test-pre10-upgrade.py
+ M tests/test-pre9-cli.sh
+ A tests/test-vpn-dns.py
+ A upgrade.sh
+ M vpn-bbr-update.sh
+?? CD2.2-APPLY-INSTRUCTIONS.md
+?? CD2.2-VERIFICATION-REPORT.md
+?? README-APPLY.txt
+?? docs/CD22-SECURITY-CORRECTIONS.md
+?? tests/test-cd22-security.py
+DIFF_CHECK (exit 0):
+
+STAGED_DIFF_CHECK (exit 0):
+
+REMOTE_BRANCH (exit 0):
+9a729e07ebcc472c7acfbfcba1348bcf8175a89c	refs/heads/main

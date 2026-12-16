@@ -92,7 +92,7 @@ metadata = state / "state.json"
 metadata.write_text(json.dumps({"version": "0.1.0-pre9.3"}))
 os.chmod(metadata, 0o600)
 result = run("version")
-assert result.returncode == 0 and result.stdout.splitlines() == ["Management version: 0.1.0-pre9.3", "Original deployment version (recorded): 0.1.0-pre9.3"]
+assert result.returncode == 0 and "VPN Deployment Toolkit 0.1.0-pre9.3" in result.stdout and "Management version: 0.1.0-pre9.3" in result.stdout
 
 result = run("credentials")
 assert result.returncode == 0, result.stderr
@@ -166,7 +166,7 @@ for command, options, expected in (
     ("bbr", ["status"], "BBR action: status"),
     ("status", [], "BBR action: status"),
     ("health", [], "BBR action: status"),
-    ("version", [], "Management version: 0.1.0-pre9.3"),
+    ("version", [], "VPN Deployment Toolkit 0.1.0-pre9.3"),
 ):
     result = subprocess.run(["bash", cli, command, *options], text=True, capture_output=True, env=env)
     assert result.returncode == 0 and expected in result.stdout, result.stdout + result.stderr

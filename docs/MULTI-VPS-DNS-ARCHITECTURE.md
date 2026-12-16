@@ -1,8 +1,14 @@
 # Multi-VPS DNS and Certificate Architecture
 
-**Status:** Architecture decision / implementation specification (pre10 workstream).  
-**Scope:** Provider-neutral DNS naming and Cloudflare DNS automation for multiple VPN VPS instances.  
-**Current implementation status:** Design documented; `vpn-dns` commands, provider metadata adapters, DNS API mutations, registry, and automated DNS lifecycle are **not implemented by this document**. Do not treat the examples below as executable commands.
+**Status:** Architecture decision / implementation specification (pre10 workstream).
+**Scope:** Provider-neutral DNS naming and Cloudflare DNS automation for multiple VPN VPS instances.
+**Current implementation status (pre10 Phase C/D2):** `scripts/vpn-dns` and `scripts/vpn_dns.py` provide opt-in Cloudflare wildcard A-record registration, update, status, verify and unregister; OCI IMDSv2 canonical-region discovery; a root-only local manifest; ownership checks; dry-run; locking; and two-resolver propagation checks. Certificate automation integrates per-instance wildcard ACME DNS-01 when a valid registration manifest exists; the configuration integration supplies per-instance endpoint and subscription hostnames to protocol rendering. Registration remains opt-in, and ordinary upgrades do not register or migrate existing deployments. Live Cloudflare DNS mutation, public DNS propagation, and public ACME issuance/renewal have not been verified in production. These commands are available only in a pre10 build containing these files; they are not present in pre9.3 or Oracle qrfix3 packages.
+
+
+
+![Multi-VPS DNS onboarding architecture](images/multi-vps-dns-onboarding.png)
+
+**Figure 1 — Multi-VPS DNS onboarding architecture.** This is a conceptual workflow illustration. Provider/region labels and short wildcard examples in the graphic are schematic placeholders, not authoritative DNS records or proof that those instances have been registered. The actual namespace is generated/validated per instance using the naming rules below. The existing RackNerd deployment continues to use `reality-rn.btphost.com`; its automated DNS registration remains intentionally inactive.
 
 ## 1. Goals
 
@@ -148,23 +154,23 @@ If the VPS is behind a NAT, floating IP, reserved IP, or load balancer, the oper
 Store a root-owned manifest, for example:
 
 ```text
-/etc/vpn-deploy/dns/registration.json
+/etc/vpn-dns/registration.json
 ```
 
 Permissions: directory `0700`, file `0600`, owner `root:root`. The manifest may contain provider slug, normalized region, opaque instance ID, DNS zone name, exact wildcard record name, Cloudflare record ID, record type, last verified public IP, certificate identifier, registration state, and timestamps. It must not contain the Cloudflare API token or certificate private key.
 
 The manifest is the local source of truth for update/status/unregister. Back it up transactionally before mutations. Do not reconstruct ownership from DNS names alone.
 
-## 8. Proposed command interface (design only)
+## 8. Implemented command interface (pre10 Phase A/B)
 
-The following commands are a proposed interface, not implemented commands in the current Oracle qrfix3 package:
+The following commands are implemented in the pre10 source overlay. They are not included in earlier releases:
 
 ```bash
-vpn-dns register --provider auto --region auto --domain btphost.com
-vpn-dns status
-vpn-dns update --auto
-vpn-dns verify
-vpn-dns unregister --confirm
+sudo vpn-dns register --provider auto --region auto --domain btphost.com --token-file /root/.secrets/cloudflare/dns.env
+sudo vpn-dns status
+sudo vpn-dns update --token-file /root/.secrets/cloudflare/dns.env
+sudo vpn-dns verify
+sudo vpn-dns unregister --token-file /root/.secrets/cloudflare/dns.env --confirm
 ```
 
 `register` detects or requests provider/region, generates an opaque stable instance ID, shows the complete proposed namespace and record target, requires confirmation, then creates and verifies the wildcard record. `status` is read-only. `update` changes only the exact owned record after conflict checks and confirmation/policy validation. `verify` performs DNS and certificate identity checks without mutation. `unregister` requires explicit confirmation and removes only the exact record whose ID and ownership metadata match the local manifest; it must not delete the certificate automatically unless a separate explicit cleanup option is provided.
@@ -267,4 +273,117 @@ The provider's cloud firewall/security list and the guest firewalld/SELinux poli
 - [Oracle Cloud Infrastructure — Getting Instance Metadata](https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/gettingmetadata.htm)
 - [acme.sh project documentation](https://github.com/acmesh-official/acme.sh)
 
-These references describe upstream capabilities. They do not imply that the proposed `vpn-dns` implementation is already present in this source tree.
+These references describe upstream capabilities. The implemented pre10 DNS lifecycle is an initial Phase A/B implementation; ACME issuance/renewal and profile rendering integration remain planned work.
+
+
+## 15. Phase C/D integration contract
+
+When a validated local registration manifest exists at `/etc/vpn-dns/registration.json`, certificate automation uses exactly `*.<namespace>` as its ACME DNS-01 identifier. The certificate verifier requires that wildcard SAN and independently verifies every configured endpoint hostname (REALITY SNI, TLS host, server address, and subscription host). It does not request or assume the parent-zone wildcard certificate. Existing deployments without a registration manifest retain the original apex-plus-zone-wildcard certificate behavior.
+
+The registration state is stored outside `/etc/vpn-deploy` so the clean-install transaction and its rollback cannot erase DNS ownership metadata. Before installation, apply the registration to a copied deployment configuration with `sudo scripts/vpn-dns configure --config config/server.env`. This sets `SERVER_ADDRESS=reality.<namespace>`, `REALITY_SNI=web.<namespace>`, `TLS_CERT_HOST=web.<namespace>`, and `SUBSCRIPTION_HOST=sub.<namespace>` while retaining `BASE_DOMAIN` as the Cloudflare zone. It creates a non-overwriting `.pre-vpn-dns.bak` backup. The installer then uses these exact hostnames for certificate validation, protocol rendering, and subscription URL generation.
+
+The configuration command is separate from registration: registration alone never rewrites a deployment config. Neither operation is called automatically by an ordinary upgrade.
+
+## 16. Multi-VPS onboarding workflow and current production status
+
+The onboarding flow for each **new** VPS is:
+
+1. **Discover provider, region, and public IP.** Use an authoritative provider metadata adapter where supported; otherwise require an explicit operator-supplied value. Do not guess a region.
+2. **Allocate a unique instance namespace.** Generate an opaque, stable instance ID and normalize the provider and region components. Do not expose raw provider instance identifiers or account metadata.
+3. **Register the DNS record (opt-in).** Create one Cloudflare DNS-only wildcard A record for the instance namespace. Verify ownership and propagation before proceeding. Registration must not adopt, overwrite, or delete an unowned record.
+4. **Issue and deploy the per-instance certificate.** When a valid local registration manifest exists, use DNS-01 for the exact `*.<namespace>` certificate identifier and verify endpoint hostnames against the certificate SAN.
+5. **Configure protocol endpoints.** Apply the instance hostnames to a copied deployment configuration, then render the eight supported protocol profiles and subscription endpoint. Preserve the existing configuration until validation succeeds.
+6. **Verify client connectivity.** Test the intended endpoints from supported clients. DNS resolution alone does not prove VPN reachability.
+
+### 16.1 Existing RackNerd deployment — verified state (2026-12-14)
+
+The RackNerd production management upgrade to `0.1.0-pre10-phase-cd2` completed. The original VPN deployment version remains `0.1.0-pre9`; the existing server address remains `reality-rn.btphost.com`, and the existing REALITY SNI remains `web-rn.btphost.com`. Xray, sing-box, and nginx were verified active after the upgrade.
+
+Automated multi-VPS DNS registration was deliberately **not activated** on this existing VPS. `/etc/vpn-dns/registration.json` is absent, and no new wildcard DNS record, certificate, or protocol hostname was created by the management upgrade. This is the intended opt-in behavior: the existing RackNerd DNS names and certificates are not automatically migrated.
+
+### 16.2 Verification boundary
+
+The local DNS and certificate regression suites and the transactional upgrade compatibility tests passed as recorded in the release test reports. The RackNerd management upgrade and post-upgrade service checks were performed on the live VPS. However, live Cloudflare API mutations, public DNS propagation, public ACME issuance/renewal, and external client traffic through newly registered per-instance names remain unverified. The workflow in Figure 1 is the intended onboarding process, not a claim that every illustrated provider instance has already been onboarded.
+
+
+
+### 16.3 Production-discovered CLI wrapper correction — 2026-12-13
+
+The public `/usr/local/bin/vpn-dns` symbolic link initially exposed a wrapper path-resolution defect. The wrapper was corrected to resolve its real path with `readlink -f` before locating the adjacent `vpn_dns.py` module. The corrected wrapper SHA-256 is `aec806111aea9ffd69af21a1e08618e50806edd24c1c773f25f3ea8cfc904780`. The corrective maintenance build pins this payload and adds regression coverage for invocation through the public symlink.
+
+The live RackNerd correction succeeded: `vpn-dns --help` displayed usage, component hash metadata matched, `vpnctl version` continued to report the pre10 management component and original pre9 deployment, and Xray, sing-box, and nginx remained active.
+
+This correction does not activate DNS registration or alter DNS records, certificates, VPN engine configurations, credentials, firewall, SSH, qdisc, or MTU.
+
+### 16.4 CD2.1 corrective maintenance and regression record — 2026-12-14
+
+The CD2.1 maintenance build incorporates the production-discovered DNS CLI wrapper correction. The public wrapper resolves its real path before locating the adjacent `vpn_dns.py` module, so invocation through `/usr/local/bin/vpn-dns` works when that public command is a symbolic link. The corrected wrapper SHA-256 is `aec806111aea9ffd69af21a1e08618e50806edd24c1c773f25f3ea8cfc904780`. The upgrade manager recognizes only the two exact previous CD2 component states documented in its compatibility fixtures: the original wrapper hash and the RackNerd production-hotfix wrapper hash.
+
+The user completed the full macOS Intel regression on 2026-12-14: 88 Python tests and 11 shell verification checks passed (99 checks total), including DNS, certificates, installer integration, transactional upgrade, QR payload generation, bootstrap, installer metadata and pre9 CLI checks. This is local regression evidence, not live Cloudflare or ACME verification.
+
+RackNerd remains on management release `0.1.0-pre10-phase-cd2` with original deployment version `0.1.0-pre9`; CD2.1 has not been deployed there. The existing `btphost.com` hostnames and certificates remain in use. Automated multi-VPS DNS registration remains intentionally opt-in and inactive on RackNerd. Native Oracle Linux 9 ARM64 execution, live Cloudflare mutation/propagation, public ACME issuance/renewal and external client traffic remain outstanding.
+
+## Platform verification update — 2026-12-14
+
+The pre10 Phase C/D2.1 management upgrade has now passed its isolated transactional regression on a native Oracle Linux 9.8 ARM64 host (Python 3.9.25, `aarch64`): 18/18 tests passed. The suite exercised transaction recovery, rollback, payload integrity, helper/version pairing, compatibility with the previous CD2 metadata and corrected RackNerd production wrapper, and preservation of protected runtime state. All fixture operations used temporary directories; this was not a live Oracle deployment.
+
+This result validates the management-upgrade test path on Oracle ARM64. It does not change the platform boundary: fresh installation remains Debian 12 amd64 only, and Oracle remains upgrade-only. Live Oracle migration, Cloudflare DNS mutation/propagation, ACME issuance/renewal and external VPN traffic remain unverified.
+
+## 16.5 CD2.1 native-platform evidence clarification — 2026-12-14
+
+The user supplied native Oracle Linux Server 9.8 ARM64 (aarch64,
+Python 3.9.25) results for the CD2.1 upgrade-only package. Package integrity,
+extraction, Python compilation, Bash syntax, upgrader help and package
+content checks passed; isolated transactional fixtures passed 18/18.
+The Oracle VPS had no existing VPN deployment; tests used temporary
+directories. This validates native execution of isolated transaction tests,
+not a live Oracle migration.
+
+The user separately supplied a completed macOS Intel full regression:
+88 Python test cases plus 11 shell verification checks (99 reported checks).
+This is distinct from the Oracle fixture result.
+
+RackNerd Debian 12 amd64 production history remains the reported Phase C/D2
+management upgrade and subsequent public-symlink vpn-dns wrapper correction.
+Corrected wrapper SHA-256:
+aec806111aea9ffd69af21a1e08618e50806edd24c1c773f25f3ea8cfc904780.
+Do not imply CD2.1 was subsequently deployed there.
+
+Platform boundaries are unchanged: fresh installation remains Debian 12
+amd64 only; Oracle Linux 9 ARM64 is upgrade-only. Live Oracle migration,
+Cloudflare DNS mutation/propagation, public ACME issuance/renewal and
+external VPN client traffic remain unverified.
+
+The existing architecture graphic is intentionally retained unchanged.
+
+## Test evidence scope clarification — 2026-12-14
+
+The 99-check macOS Intel full regression reported elsewhere in this document
+belongs to an earlier source state and must not be presented as a full
+regression of the later CD2.1 source. The later CD2.1 targeted run reported
+74 targeted Python passes; network optimization timed out, the pre9 CLI
+test could not execute the extracted non-executable `scripts/vpnctl`, and
+the full QR-dependent runner was not completed.
+
+The Oracle Linux 9.8 ARM64 18/18 result is isolated transaction-fixture
+verification on a clean host, not a live migration. RackNerd production
+history refers to Phase C/D2 and its wrapper hotfix; CD2.1 has not been
+installed there. The architecture graphic remains a conceptual onboarding
+illustration, not evidence of live DNS registration.
+
+## CD2.2 DNS security hardening
+
+The Cloudflare API destination is fixed to the official API endpoint; production bearer tokens cannot be redirected by an environment variable. DNS mutation operations acquire an exclusive lock through an `O_NOFOLLOW` file descriptor and validate root ownership, regular-file type, restrictive permissions and single-link status before proceeding. These controls do not change the multi-VPS naming model or DNS onboarding flow.
+
+
+### 16.6 CD2.2 security corrections and current verification — 2026-12-15
+
+The CD2.2 management release fixes the Cloudflare API destination to the official API origin and uses a dedicated urllib opener that refuses redirects. A 3xx response fails closed; the privileged bearer token is not replayed to a redirect target. The Cloudflare token file is opened with `O_NOFOLLOW` and validated through `fstat` on the opened descriptor: root-owned regular file, mode 0600 or stricter, exactly one hard link, and a bounded 64 KiB read. The DNS operation lock retains its no-follow descriptor validation and exclusive lock behavior.
+
+The transactional manager identifies as `0.1.0-pre10-phase-cd2.2`. The package retains the source repository’s intended Unix modes; the upgrader accepts only explicit safe source-mode variants and normalizes installed helper modes to private 0600/0700 targets, rejecting group/world-writable payloads. It recognizes exact, release-specific previous CD2 and CD2.1 component metadata/hash sets, including the actual CD2.1 fresh-installer module hash, and records a new release-specific backup/transaction namespace. The original deployment version remains unchanged.
+
+Corrected-source targeted tests in the isolated Debian 13 x86_64 build environment passed 97/97 across nine suites: CD2.2 security 9/9; pre10 upgrade 22/22; DNS/profile 24/24; installer integration 10/10; certificates 7/7; BBR 11/11; management upgrade 9/9; Mihomo ML-KEM 1/1; network optimization 4/4. Python compilation, Bash syntax, bootstrap shell checks 5/5 and installer metadata shell checks 3/3 passed. The full QR-dependent pre8 runner and pre9 CLI shell test did not complete in this environment and are not counted. The earlier 104/104 macOS result belongs to a different candidate-2 source revision and must not be attributed to this corrected source.
+
+The onboarding graphic was refreshed to show the fixed Cloudflare API origin, redirect refusal, descriptor-validated token file, per-instance manifest, DNS resolver verification and opt-in controls. Registration remains opt-in. No CD2.2 production upgrade was performed in this work. The previously recorded RackNerd production state remains historical evidence for the earlier Phase C/D2 deployment and wrapper hotfix; do not infer that CD2.2 has been installed there.
+
+Native Debian 12 host execution, native Oracle Linux 9 ARM64 live upgrade, live Cloudflare mutation, public DNS propagation, public ACME issuance/renewal, external client traffic and production migration remain unverified.

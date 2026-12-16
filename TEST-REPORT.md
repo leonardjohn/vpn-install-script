@@ -1,65 +1,66 @@
-# Test report for v0.1.0-pre9.3 final corrective revision
+# CD2.2 Test Report — corrected source snapshot
 
-## Corrected revision
+**Release:** `0.1.0-pre10-phase-cd2.2`
+**Status:** release candidate; not production-approved.
+**Environment:** isolated Debian 13 x86_64 container, Python 3.13.
 
-| Test environment | Input | Python passed | Python failed | Python skipped | Shell suites passed |
-|---|---|---:|---:|---:|---:|
-| Debian 12.15 amd64 isolated userspace, Python 3.11 | Corrected source | 40/40 | 0 | 0 | 3/3 |
-| Debian 13.7 amd64, Python 3.12 | Corrected source | 40/40 | 0 | 0 | 3/3 |
-| Debian 12.15 amd64 isolated userspace, Python 3.11 | Extracted final ZIP with matching standalone bootstrap | 40/40 | 0 | 0 | 3/3 |
-| Debian 13.7 amd64, Python 3.12 | Extracted final ZIP with matching standalone bootstrap | 40/40 | 0 | 0 | 3/3 |
+## Corrected source regression
 
-All four runs used real qrencode and zbarimg. They covered mandatory QR round trips and existing subscription, certificate, REALITY TLS, pinned installer metadata, BBR, and bootstrap regressions.
+| Suite | Result |
+|---|---:|
+| CD2.2 security | 9/9 |
+| Pre10 transactional upgrade | 22/22 |
+| DNS manager/profile | 24/24 |
+| Installer integration | 10/10 |
+| Certificates | 7/7 |
+| BBR | 11/11 |
+| Management upgrade | 9/9 |
+| Mihomo ML-KEM | 1/1 |
+| Network optimization | 4/4 |
+| **Total** | **97/97** |
 
-The nine management-upgrade tests covered the pre9.2 filesystem layout, legacy and explicit version metadata, repeat execution, unsupported versions, unsafe paths, edited components, protected file preservation, failure after a partial replacement, journal commit failure, abrupt process exit and recovery, and refusal to overwrite changes during recovery. The upgraded CLI was exercised against a fake kernel for BBR enable, disable, status and restore, and against service fixtures for aggregate status and health. No tests changed the host kernel.
+All nine suites above passed when run individually against the corrected working copy.
 
-## Previous macOS runs of the original pre9.3 candidate
+Additional verification: Python compilation passed for all scripts and Python test files; Bash syntax passed for installer, upgrader, BBR manager, DNS wrapper and shell tests. Bootstrap shell checks passed 5/5. Installer metadata shell checks passed 3/3.
 
-The following results were supplied by the operator. They predate the in-place management correction.
+## Incomplete tests
 
-| Environment | Run | Python passed | Python skipped | Shell suites passed | Git whitespace check |
-|---|---|---:|---:|---:|---|
-| macOS 26.4.1 x86_64, Python 3.13.2, OpenSSL 4.1.0 | First | 31/31 | 0 | 3/3 | No result supplied |
-| macOS 26.4.1 x86_64, Python 3.13.2, OpenSSL 4.1.0 | Second | 31/31 | 0 | 3/3 | Passed |
+- QR utilities `qrencode` and `zbarimg` are unavailable in the build environment. The full QR-dependent runner was not run. QR-dependent pre8 tests cannot pass without those tools.
+- Six individually selected non-QR pre8 tests passed. The pre8 suite's 20-second REALITY deadline test did not complete in this execution environment and is not counted.
+- The pre9 CLI shell test printed its RackNerd template-default check as passed but did not complete; it is not counted.
+- Git whitespace validation is not claimed because the source snapshot is not a Git working tree.
 
-## Scope and remaining checks
+## Historical candidate-2 macOS evidence — different source revision
 
-Native macOS execution was unavailable in the original release preparation environment. Subsequent independent macOS verification passed, as documented below. Debian 12 ran in a chroot sharing the Debian 13 host kernel. Actual kernel changes, reboot persistence, live VPS installation or upgrade, production client traffic, and live certificate issuance or renewal were outside these runs. Abrupt termination was tested by exiting the fixture process after an atomic replacement. Physical power-loss recovery was not exercised.
+The previously supplied macOS Intel candidate-2 run reported 104/104 Python tests and six shell checks. That evidence applies to the older candidate-2 package, not automatically to this corrected source snapshot. It must not be used as the test result for this source revision or the final rebuilt packages. A fresh full macOS run is required after the final package build.
 
-The pinned binary installer and lock, certificate automation, REALITY probe, subscription renderer and VPN engine renderer were compared byte for byte with the baseline. The repo overlay was applied to a scratch baseline and compared with the corrected source. The standalone bootstrap was tested against the exact final installation archive.
+## Not tested
 
-## Independent macOS verification of corrected release
+Live Oracle Linux 9 ARM64 upgrade of an existing pre9 deployment; live Cloudflare API mutation; public DNS propagation; public ACME issuance/renewal; external VPN client traffic; production migration.
 
-Environment:
 
-- macOS 26.4.1 (25E253), Intel x86_64
-- Python 3.13.2
-- OpenSSL 4.1.0
-- Real qrencode and zbarimg
+## Final package smoke and integrity checks
 
-| Test environment | Python passed | Failed | Skipped | Shell suites |
-|---|---:|---:|---:|---|
-| Corrected source overlay | 40/40 | 0 | 0 | 3 passed |
-| Extracted installation ZIP | 40/40 | 0 | 0 | 3 passed |
+- Debian 12 amd64 archive: 75 members; ZIP CRC and duplicate-member checks passed; all member bytes and Unix modes match the corrected source tree. Extracted-package suites: pre10 upgrade 22/22, CD2.2 security 9/9, DNS/profile 24/24.
+- Oracle Linux 9 aarch64 upgrade-only archive: 19 members; ZIP CRC and duplicate-member checks passed; all member bytes and Unix modes match the corrected source tree. Extracted-package Python compilation, Bash syntax and upgrader `--help` passed.
+- Shared member content parity: 19/19 identical.
+- These checks do not replace native Debian/Oracle host execution or live Cloudflare/ACME/production testing.
 
-Both runs passed all eleven BBR management tests, all nine
-management upgrade tests, certificate tests, subscription and
-QR tests, REALITY probe tests and existing network regression tests.
+CD2.2 Oracle redirect error-path correction (2026-12-15): HTTP error formatting now safely handles an HTTPError without a readable response stream. The redirect regression asserts the redirect handler returns None and only the original Cloudflare API request is issued. This preserves fail-closed redirect handling and does not replay the bearer token. Native Oracle Linux 9 validation remains required.
 
-The corrected overlay was subsequently integrated into the local
-Git repository. All 27 overlay files matched the archive and
-git diff --check passed.
 
-Combined corrected-release regression results:
+## Source and package identity clarification — 2026-12-16
 
-- Debian 12: 80/80 Python test executions passed.
-- Debian 13: 80/80 Python test executions passed.
-- macOS: 80/80 Python test executions passed.
-- Total: 240/240 Python test executions passed.
-- Failed or skipped Python tests: zero.
+The final source review archive supplied for documentation reconciliation has
+SHA-256 `d447144e87e63651e842c3cb42dffd998948073002840d9b960218a0684874cb`. The corrected `scripts/vpn_dns.py` payload
+SHA-256 is `2d0cf11e4f75135ecd8ef32c688d138d1a5f7fd763ec9d785ca885f9568fd071`, matching the transactional upgrader's pin.
 
-The Debian results are from the release preparation environment.
-The macOS results were independently executed by the operator.
+The user's post-restoration package/source audit previously reported:
+- Debian ZIP `1acdf62efa970109467c3d335c7827719a4f0c2f46139dd6dae61dc95890fd52`: 75/75 content and mode matches.
+- Oracle upgrade ZIP `70f8c55ab65c9b40cde72e8fe18b0ff7667c49a1881a0ac32d08767dc2e0417b`: 19/19 content and mode matches.
 
-Live VPS management upgrades, actual kernel BBR activation,
-reboot persistence and physical power-loss recovery remain pending.
+Those ZIP hashes predate this documentation overlay. Rebuild both packages
+after applying the overlay and regenerate the checksum manifest. Do not
+represent the pre-overlay package hashes as the final rebuilt package hashes.
+
+The 97/97 targeted Python results above are the corrected-source isolated-container suites. Separately, the prior native Debian 12 package regression completed 107/107 Python tests, including pre8 10/10, and the pre9 CLI shell regression passed on the pre-documentation package SHA-256 `1acdf62efa970109467c3d335c7827719a4f0c2f46139dd6dae61dc95890fd52`. Native Oracle Linux 9.8 ARM64 fixture validation passed 55/55 (security 9/9, transactional upgrade 22/22, DNS 24/24); it did not execute a live upgrade. The earlier 104/104 macOS candidate-2 run belongs to a different source revision. Re-run the full suite on the final rebuilt Debian artifact to associate regression evidence with its new package hash.

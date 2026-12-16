@@ -21,7 +21,10 @@ fi
 
 if [[ -f bootstrap.sh ]]; then bash -n bootstrap.sh; fi
 bash -n install.sh
+bash -n upgrade.sh
 bash -n vpn-bbr-update.sh
+
+bash -n scripts/vpn-dns
 for script in lib/*.sh scripts/*.sh tests/*.sh; do
   bash -n "$script"
 done
