@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+source "$ROOT/lib/platform.sh"
 CONFIG="$ROOT/config/server.env"
 while (($#)); do
   case "$1" in
@@ -9,19 +10,21 @@ while (($#)); do
   esac
 done
 [[ $EUID -eq 0 ]] || { echo 'Run with sudo/root.' >&2; exit 1; }
+platform_detect || { echo 'ERROR: unsupported platform.' >&2; exit 1; }
 bash "$ROOT/scripts/validate-server-config.sh" "$CONFIG"
 echo
 echo '========== SERVER PREFLIGHT (READ ONLY) =========='
-. /etc/os-release
-printf 'OS: %s (%s)\n' "${PRETTY_NAME:-unknown}" "${VERSION_CODENAME:-unknown}"
-[[ "${ID:-}" == debian && "${VERSION_ID:-}" == 12 ]] || { echo 'ERROR: this release targets Debian 12 only.' >&2; exit 1; }
-printf 'Architecture: '; dpkg --print-architecture
-[[ "$(dpkg --print-architecture)" == amd64 ]] || { echo 'ERROR: this release currently targets amd64.' >&2; exit 1; }
+printf 'OS: %s\n' "$PLATFORM_LABEL"
+printf 'Architecture: %s\n' "$PLATFORM_ARCH"
 network_mode=$(PYTHONPATH="$ROOT/scripts" python3 -c 'import sys; from config_reader import parse_env; print(parse_env(sys.argv[1]).get("TCP_CONGESTION_CONTROL", "default"))' "$CONFIG")
 python3 "$ROOT/scripts/bbr.py" check "$network_mode"
 echo; echo '--- Package health ---'
-dpkg --audit
-apt-get check
+if [[ "$PLATFORM_FAMILY" == debian ]]; then
+  dpkg --audit
+  apt-get check
+else
+  dnf check
+fi
 for cmd in xray sing-box nginx; do
   if command -v "$cmd" >/dev/null 2>&1; then echo "CONFLICT: $cmd already exists at $(command -v "$cmd")"; else echo "OK: $cmd not installed"; fi
 done

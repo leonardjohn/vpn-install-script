@@ -3,6 +3,7 @@ set -Eeuo pipefail
 umask 077
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/lib/common.sh"
+source "$HERE/lib/platform.sh"
 
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
   echo 'Usage: sudo bash install.sh [--config /path/to/server.env]'
@@ -12,8 +13,15 @@ if (( $# != 0 )); then
   [[ $# == 2 && $1 == --config && -f $2 ]] || die 'Specify --config with an existing file.'
 fi
 need_root
-[[ "$(. /etc/os-release; echo "$ID:$VERSION_ID")" == debian:12 ]] || die 'Only Debian 12 is supported.'
-[[ "$(dpkg --print-architecture)" == amd64 ]] || die 'Only amd64 is supported.'
+platform_detect || die 'Unsupported or incomplete host platform.'
+if ! command -v python3 >/dev/null 2>&1; then
+  if [[ "$PLATFORM_FAMILY" == debian ]]; then
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update && apt-get install -y python3
+  else
+    dnf -y install python3
+  fi
+fi
 systemctl show-environment >/dev/null || die 'A running systemd instance is required.'
 exec 9>/run/lock/vpn-deploy-install.lock
 flock -n 9 || die 'Another toolkit installation is running.'
@@ -37,21 +45,14 @@ for service in xray sing-box vpn-cert-renew; do
 done
 [[ "$(systemctl show -p LoadState --value vpn-cert-renew.timer)" == not-found ]] ||
   die 'Existing renewal timer.'
-if command -v apache2 >/dev/null; then die 'Existing Apache installation detected.'; fi
+if command -v apache2 >/dev/null || command -v httpd >/dev/null; then die 'Existing Apache installation detected.'; fi
 if command -v nginx >/dev/null; then
-  [[ -f /var/lib/vpn-deploy-nginx-baseline ]] &&
-    sha256sum --status -c /var/lib/vpn-deploy-nginx-baseline &&
-    ! systemctl is-active --quiet nginx &&
-    ! systemctl is-enabled --quiet nginx ||
-    die 'Existing Nginx installation detected outside the toolkit baseline.'
-  [[ -z "$(find /etc/nginx/conf.d -mindepth 1 -print -quit)" &&
-     -z "$(find /etc/nginx/sites-enabled -mindepth 1 ! -name default -print -quit)" ]] ||
-    die 'Existing Nginx site configuration detected.'
+  platform_nginx_existing_is_clean ||
+    die 'Existing Nginx installation detected outside the toolkit package baseline.'
+elif [[ -d /etc/nginx ]] && find /etc/nginx -mindepth 1 -print -quit 2>/dev/null | grep -q .; then
+  die 'Existing Nginx configuration directory detected without the expected package binary.'
 fi
-# Debian's installed Nginx package may be reused after a failed toolkit run, via
-# its clean package baseline. Existing independently configured Nginx is refused above.
-export DEBIAN_FRONTEND=noninteractive
-command -v python3 >/dev/null || { apt-get update; apt-get install -y python3; }
+# An independently configured Nginx installation is never adopted or overwritten.
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 if (( $# == 0 )); then
@@ -64,8 +65,15 @@ python3 "$HERE/scripts/validate-server-config.py" "$CONFIG"
 value() {
   PYTHONPATH="$HERE/scripts" python3 -c 'import sys; from config_reader import parse_env; print(parse_env(sys.argv[1]).get(sys.argv[2], ""))' "$CONFIG" "$1"
 }
-command -v ss >/dev/null && command -v openssl >/dev/null ||
-  { apt-get update; apt-get install -y iproute2 openssl ca-certificates; }
+command -v ss >/dev/null && command -v openssl >/dev/null || {
+  if [[ "$PLATFORM_FAMILY" == debian ]]; then
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update && apt-get install -y iproute2 openssl ca-certificates
+  else
+    dnf -y install iproute openssl ca-certificates
+  fi
+}
+platform_package_preflight || die 'Required packages are unavailable in enabled repositories.'
 mode="$(value ADDRESS_MODE)"
 network_mode="$(value TCP_CONGESTION_CONTROL)"
 network_mode="${network_mode:-default}"
@@ -100,15 +108,13 @@ if [[ -e /usr/local/bin/xray || -e /usr/local/bin/sing-box ]] ||
   existing=1
 fi
 
-# Install dependencies before creating managed state. Debian may start its
-# default Nginx service during package installation.
-apt-get update
-apt-get install -y ca-certificates curl unzip jq file openssl iproute2 socat nginx-common kmod qrencode
+# Install platform dependencies before creating managed state. Package installation may
+# start the distribution's default Nginx service; it is stopped before toolkit config.
+platform_install_packages
 if (( ! existing )); then bash "$HERE/scripts/install-pinned-binaries.sh"; fi
-# Stop the Debian default service before applying the managed configuration.
-apt-get install -y nginx
+platform_install_nginx
 systemctl disable --now nginx
-sha256sum /etc/nginx/nginx.conf /etc/nginx/sites-available/default > /var/lib/vpn-deploy-nginx-baseline
+platform_nginx_baseline_write
 
 rollback() {
   rc=$?
@@ -119,12 +125,15 @@ rollback() {
     systemctl disable --now vpn-cert-renew.timer
     systemctl stop vpn-cert-renew.service
     systemctl disable --now "${SERVICES[@]}"
-    rm -f "$NGINX" "${paths[@]:3:4}"
+    rm -f "$NGINX" "$UNITS/xray.service" "$UNITS/sing-box.service" \
+      "$UNITS/vpn-cert-renew.service" "$UNITS/vpn-cert-renew.timer"
     if [[ "$(readlink "$SUB_COMMAND")" == "$STATE/scripts/vpn-sub" ]]; then rm -f "$SUB_COMMAND"; fi
     if [[ "$(readlink "$CTL_COMMAND")" == "$STATE/scripts/vpnctl" ]]; then rm -f "$CTL_COMMAND"; fi
     if [[ "$(readlink "$DNS_COMMAND")" == "$STATE/scripts/vpn-dns" ]]; then rm -f "$DNS_COMMAND"; fi
-    if [[ -L "$tmp/default-site" ]]; then
-      mv -T "$tmp/default-site" /etc/nginx/sites-enabled/default
+    platform_selinux_rollback
+    if [[ -e "$tmp/default-site" || -L "$tmp/default-site" ]]; then
+      mkdir -p "$(dirname "$NGINX_DEFAULT_CANDIDATE")"
+      mv -f -- "$tmp/default-site" "$NGINX_DEFAULT_CANDIDATE"
     fi
     if [[ -d "$network_backup" ]] && ! python3 "$HERE/scripts/bbr.py" restore; then
       echo 'ERROR: Network rollback failed; inspect the retained backup.' >&2
@@ -132,7 +141,7 @@ rollback() {
     fi
     rm -rf "$STATE" "$TLS"
     systemctl daemon-reload
-    echo 'Debian packages, service accounts and verified binaries are retained.' >&2
+    echo 'OS packages, service accounts and verified binaries are retained.' >&2
   fi
   rm -rf "$tmp"
   exit "$rc"
@@ -141,9 +150,10 @@ trap rollback EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 getent group vpncert >/dev/null || groupadd --system vpncert
+NOLOGIN_SHELL=$(platform_nologin_shell)
 for service in xray sing-box; do
   id "$service" >/dev/null 2>&1 ||
-    useradd --system --user-group --no-create-home --shell /usr/sbin/nologin "$service"
+    useradd --system --user-group --no-create-home --shell "$NOLOGIN_SHELL" "$service"
 done
 install -d -m 0711 "$STATE"
 install -d -m 0700 "$STATE/scripts"
@@ -166,9 +176,9 @@ for service in xray sing-box; do
   install -d -m 0750 -g "$group" "$STATE/engine/$service"
   install -m 0640 -g "$group" "$tmp/rendered/$service-config.json" "$STATE/engine/$service/config.json"
 done
-install -d -m 0750 -g www-data "$STATE/subscriptions"
+install -d -m 0750 -g "$NGINX_GROUP" "$STATE/subscriptions"
 python3 "$HERE/scripts/render-subscriptions.py" "$CONFIG" "$STATE/secrets/credentials.json" "$STATE/subscriptions"
-chown root:www-data "$STATE/subscriptions/"*
+chown "root:$NGINX_GROUP" "$STATE/subscriptions/"*
 chmod 0640 "$STATE/subscriptions/"*
 sub_token="$(jq -er '.subscription_token' "$STATE/secrets/credentials.json")"
 sub_host="$(value SUBSCRIPTION_HOST)"
@@ -242,9 +252,8 @@ WantedBy=timers.target
 UNIT
 /usr/local/bin/xray run -test -config "$STATE/engine/xray/config.json"
 /usr/local/bin/sing-box check -c "$STATE/engine/sing-box/config.json"
-if [[ -L /etc/nginx/sites-enabled/default ]]; then
-  mv /etc/nginx/sites-enabled/default "$tmp/default-site"
-fi
+platform_nginx_save_default "$tmp/default-site"
+platform_selinux_apply
 nginx -t
 systemctl daemon-reload
 python3 "$STATE/scripts/bbr.py" fresh "$network_mode"
@@ -261,7 +270,7 @@ from pathlib import Path
 state=Path(sys.argv[1])
 names=("certificates.py", "vpn_dns.py", "vpn-dns", "vpnctl-info.py")
 components={name:hashlib.sha256((state/"scripts"/name).read_bytes()).hexdigest() for name in names}
-metadata={"version":"0.1.0-pre10-phase-cd2.2", "deployment_version":"0.1.0-pre9.3", "components":components}
+metadata={"version":"0.1.0-pre10-phase-cd3", "deployment_version":"0.1.0-pre9.3", "components":components}
 path=state/"component-state.json"
 fd=os.open(path, os.O_WRONLY|os.O_CREAT|os.O_EXCL, 0o600)
 with os.fdopen(fd,"w") as file:
@@ -273,4 +282,5 @@ ln -s "$STATE/scripts/vpn-sub" "$SUB_COMMAND"
 ln -s "$STATE/scripts/vpnctl" "$CTL_COMMAND"
 ln -s "$STATE/scripts/vpn-dns" "$DNS_COMMAND"
 rm -f /var/lib/vpn-deploy-nginx-baseline
-log 'VPN services installed. Run the deployment acceptance checks in README-UPDATE.md.'
+printf 'Firewall policy was not modified. Ensure provider/host firewall allows TCP 80, %s and the configured VPN TCP/UDP ports.\n' "$(value SUBSCRIPTION_PORT)"
+log "VPN services installed on $PLATFORM_LABEL. Run the deployment acceptance checks in README-UPDATE.md."

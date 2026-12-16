@@ -7,21 +7,18 @@ set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOCK="$ROOT_DIR/locks/binaries.env"
+source "$ROOT_DIR/lib/platform.sh"
 
 [[ $EUID -eq 0 ]] || { echo 'Run as root: sudo bash scripts/install-pinned-binaries.sh' >&2; exit 1; }
-[[ -r /etc/os-release ]] || { echo 'Cannot identify OS' >&2; exit 1; }
-. /etc/os-release
-[[ "${ID:-}" == debian && "${VERSION_ID:-}" == 12 ]] || {
-  echo 'This release supports Debian 12 only.' >&2
-  exit 1
-}
-[[ "$(dpkg --print-architecture)" == amd64 ]] || {
-  echo 'This release supports amd64 only.' >&2
-  exit 1
-}
+platform_detect || { echo 'Unsupported platform for pinned binaries.' >&2; exit 1; }
 [[ -f "$LOCK" ]] || { echo "Missing lock file: $LOCK" >&2; exit 1; }
 # shellcheck disable=SC1090
 . "$LOCK"
+case "$PLATFORM_FAMILY:$PLATFORM_ARCH" in
+  debian:x86_64) XRAY_ASSET='Xray-linux-64.zip'; SINGBOX_ASSET="sing-box-${SINGBOX_TAG#v}-linux-amd64.tar.gz" ;;
+  oracle:aarch64) XRAY_ASSET='Xray-linux-arm64-v8a.zip'; SINGBOX_ASSET="sing-box-${SINGBOX_TAG#v}-linux-arm64.tar.gz" ;;
+  *) echo 'No pinned binary assets for this platform.' >&2; exit 1 ;;
+esac
 
 for bin in curl jq unzip tar sha256sum install file find grep awk; do
   command -v "$bin" >/dev/null 2>&1 || {
@@ -66,7 +63,8 @@ fetch_release_asset() {
   local meta url digest count actual expected
 
   echo "Fetching release metadata: $repo $tag"
-  curl --fail --silent --show-error --location \
+  curl --disable --fail --silent --show-error --location \
+    --proto '=https' --proto-redir '=https' --tlsv1.2 \
     --retry 3 --retry-delay 2 \
     -H 'Accept: application/vnd.github+json' \
     -H 'X-GitHub-Api-Version: 2022-11-28' \
@@ -101,7 +99,8 @@ fetch_release_asset() {
     return 1
   }
 
-  curl --fail --silent --show-error --location \
+  curl --disable --fail --silent --show-error --location \
+    --proto '=https' --proto-redir '=https' --tlsv1.2 \
     --retry 3 --retry-delay 2 "$url" -o "$out"
   [[ -s "$out" ]] || { echo "Downloaded archive is empty: $asset" >&2; return 1; }
 
@@ -130,12 +129,17 @@ SB_BIN="$(find "$TMP/singbox" -type f -name sing-box -perm /111 -print -quit)"
   exit 1
 }
 
-file "$XRAY_BIN" | grep -q 'ELF 64-bit.*x86-64' || {
-  echo 'Xray binary architecture mismatch' >&2
+if [[ "$PLATFORM_ARCH" == x86_64 ]]; then
+  ARCH_PATTERN='ELF 64-bit.*x86-64'
+else
+  ARCH_PATTERN='ELF 64-bit.*(ARM aarch64|aarch64)'
+fi
+file "$XRAY_BIN" | grep -Eq "$ARCH_PATTERN" || {
+  echo "Xray binary architecture mismatch (expected $PLATFORM_ARCH)" >&2
   exit 1
 }
-file "$SB_BIN" | grep -q 'ELF 64-bit.*x86-64' || {
-  echo 'sing-box binary architecture mismatch' >&2
+file "$SB_BIN" | grep -Eq "$ARCH_PATTERN" || {
+  echo "sing-box binary architecture mismatch (expected $PLATFORM_ARCH)" >&2
   exit 1
 }
 

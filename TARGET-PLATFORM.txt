@@ -1,0 +1,1 @@
+Target: Oracle Linux 9 ARM64 (aarch64); universal installer also supports Debian 12 amd64.

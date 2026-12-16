@@ -28,28 +28,22 @@ class DNSCoreTests(unittest.TestCase):
         self.cfpatch=patch.object(mod,'Cloudflare',return_value=self.cf); self.cfpatch.start()
         self.dnspatch=patch.object(mod,'verify_dns',return_value=True); self.dnspatch.start()
         self.rootpatch=patch.object(mod.os,'geteuid',return_value=0); self.rootpatch.start()
-        # macOS users cannot chown fixture files to root. Simulate root ownership
-        # for files inside this isolated TemporaryDirectory while retaining mode bits.
-        # Path.stat / Path.is_file may bypass a patched pathlib base method
-        # on some Python/macOS versions. Intercept os.stat instead, and only
-        # report uid 0 for paths inside this isolated fixture directory.
-        real_stat = os.stat
+        # Older pathlib accessors can retain the original os.stat callable.
+        # Patch the concrete Path class, and simulate ownership only for the
+        # isolated registration manifest while retaining its real mode bits.
+        manifest_path = self.state / 'registration.json'
+        path_type = type(manifest_path)
+        real_stat = path_type.stat
+
         def fixture_stat(path, *args, **kwargs):
             result = real_stat(path, *args, **kwargs)
-            try:
-                inside = Path(path).is_relative_to(self.root)
-            except (TypeError, ValueError):
-                inside = False
-            if inside:
-                class FixtureStat:
-                    def __init__(self, original):
-                        self._original = original
-                        self.st_uid = 0
-                    def __getattr__(self, name):
-                        return getattr(self._original, name)
-                return FixtureStat(result)
-            return result
-        self.statpatch = patch.object(os, 'stat', side_effect=fixture_stat)
+            if path != manifest_path:
+                return result
+            fields = list(result)
+            fields[4] = 0
+            return os.stat_result(fields)
+
+        self.statpatch = patch.object(path_type, 'stat', fixture_stat)
         self.statpatch.start()
         # fstat is the security boundary used by open_operation_lock. Simulate
         # root ownership on descriptors opened by these isolated fixture tests;

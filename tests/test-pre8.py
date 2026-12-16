@@ -69,6 +69,16 @@ class Pre8Tests(unittest.TestCase):
         self.assertIn('allowInsecure=0', self.command('links')['xhttp'])
         self.assertEqual(self.original, self.credentials.read_bytes())
 
+    def test_rejects_an_incorrect_protocol_link_count(self):
+        for count in (len(PROTOCOLS) - 1, len(PROTOCOLS) + 1):
+            with self.subTest(count=count):
+                def malformed_render(cfg, credentials, output):
+                    for name in vpn_sub['PROFILES'].values():
+                        (output / name).write_text('fixture-link\n' * count)
+                with patch.dict(main.__globals__, {'render': malformed_render}):
+                    with self.assertRaisesRegex(ValueError, 'protocol link count'):
+                        self.command('links')
+
     def menu(self, *answers):
         output = io.BytesIO()
         with io.TextIOWrapper(output, encoding='utf-8') as stream:

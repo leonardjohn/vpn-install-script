@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse, base64, fcntl, hashlib, json, os, platform, shlex, signal, stat, sys, tempfile
 from pathlib import Path
 
-RELEASE = "0.1.0-pre10-phase-cd2.2"
+RELEASE = "0.1.0-pre10-phase-cd3"
 BASELINE = "0.1.0-pre9.3"
 SUPPORTED_BASELINES = {"0.1.0-pre9", "0.1.0-pre9.3"}
 FILES = {"certificates.py": 0o600, "vpn_dns.py": 0o600, "vpn-dns": 0o700, "vpnctl-info.py": 0o600}
@@ -17,9 +17,10 @@ SOURCE_MODES = {"certificates.py": {0o600, 0o644}, "vpn_dns.py": {0o600, 0o644},
 LINK = Path("usr/local/bin/vpn-dns")
 LINK_TARGET = "/etc/vpn-deploy/scripts/vpn-dns"
 MAX_FILE = 2 * 1024 * 1024
-EXPECTED_PAYLOAD_HASHES = {'certificates.py': '5e634db0c66f0bfb2745da7dcc2c9e397f6f819e2d2dc29fdab0a40942917015', 'vpn_dns.py': '2d0cf11e4f75135ecd8ef32c688d138d1a5f7fd763ec9d785ca885f9568fd071', 'vpn-dns': 'aec806111aea9ffd69af21a1e08618e50806edd24c1c773f25f3ea8cfc904780', 'vpnctl-info.py': '8f033092c72a44eb3c4d2eb3e5cec3e8b70747bc08f6f1a297b5959220506de6'}
+EXPECTED_PAYLOAD_HASHES = {'certificates.py': '1ad190e8fad4de2483a352c5da25218e60c12ec7f9705258f696cc83dfe38333', 'vpn_dns.py': '2d0cf11e4f75135ecd8ef32c688d138d1a5f7fd763ec9d785ca885f9568fd071', 'vpn-dns': 'aec806111aea9ffd69af21a1e08618e50806edd24c1c773f25f3ea8cfc904780', 'vpnctl-info.py': '8f033092c72a44eb3c4d2eb3e5cec3e8b70747bc08f6f1a297b5959220506de6'}
 PREVIOUS_RELEASE = "0.1.0-pre10-phase-cd2"
 PREVIOUS_RELEASE_21 = "0.1.0-pre10-phase-cd2.1"
+PREVIOUS_RELEASE_22 = "0.1.0-pre10-phase-cd2.2"
 PREVIOUS_COMPONENT_HASH_SETS = (
     {**{
         'certificates.py': '5e634db0c66f0bfb2745da7dcc2c9e397f6f819e2d2dc29fdab0a40942917015',
@@ -38,10 +39,17 @@ PREVIOUS_COMPONENT_HASH_SETS = (
         'vpn_dns.py': 'd4ee752ce81052c4222f5cff927c16fb594190343b167cd0c3d91961f55ee271',
         'vpnctl-info.py': '8f033092c72a44eb3c4d2eb3e5cec3e8b70747bc08f6f1a297b5959220506de6',
     }, 'vpn-dns': 'aec806111aea9ffd69af21a1e08618e50806edd24c1c773f25f3ea8cfc904780'},
+    # CD2.2 package/source pair that this CD3 release supersedes.
+    {**{
+        'certificates.py': '5e634db0c66f0bfb2745da7dcc2c9e397f6f819e2d2dc29fdab0a40942917015',
+        'vpn_dns.py': '2d0cf11e4f75135ecd8ef32c688d138d1a5f7fd763ec9d785ca885f9568fd071',
+        'vpnctl-info.py': '8f033092c72a44eb3c4d2eb3e5cec3e8b70747bc08f6f1a297b5959220506de6',
+    }, 'vpn-dns': 'aec806111aea9ffd69af21a1e08618e50806edd24c1c773f25f3ea8cfc904780'},
 )
 PREVIOUS_COMPONENT_HASH_SETS_BY_RELEASE = {
     PREVIOUS_RELEASE: PREVIOUS_COMPONENT_HASH_SETS[:2],
-    PREVIOUS_RELEASE_21: PREVIOUS_COMPONENT_HASH_SETS[1:],
+    PREVIOUS_RELEASE_21: PREVIOUS_COMPONENT_HASH_SETS[1:3],
+    PREVIOUS_RELEASE_22: PREVIOUS_COMPONENT_HASH_SETS[3:],
 }
 SUPPORTED_INFO_BASELINES = {
     'acccc3c8826f48638dcda69685e26ada63efcf496ca1144e7ea813de5468561d': {'0.1.0-pre9.3'},

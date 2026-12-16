@@ -254,7 +254,7 @@ def domain_cert(cfg, source, initial):
             '--fullchain-file', source / 'fullchain.pem')
     else:
         run(*acme, '--cron', env=env)
-    return Path('/etc/ssl/certs/ca-certificates.crt')
+    return system_ca_bundle()
 
 
 def ipv4_cert(cfg, source, initial):
@@ -296,6 +296,27 @@ def ipv4_cert(cfg, source, initial):
         for name in ('private.key', 'fullchain.pem'):
             (temp / name).replace(source / name)
     return ca
+
+
+def system_ca_bundle():
+    """Return the platform CA bundle path without weakening TLS verification."""
+    try:
+        release = {}
+        for raw in Path('/etc/os-release').read_text().splitlines():
+            if '=' in raw:
+                key, value = raw.split('=', 1)
+                release[key] = value.strip().strip('"').strip("'")
+    except OSError as exc:
+        raise ValueError('Cannot identify operating system CA bundle') from exc
+    if release.get('ID') == 'debian' and release.get('VERSION_ID') == '12':
+        candidate = Path('/etc/ssl/certs/ca-certificates.crt')
+    elif release.get('ID') == 'ol' and release.get('VERSION_ID', '').startswith('9'):
+        candidate = Path('/etc/pki/tls/certs/ca-bundle.crt')
+    else:
+        raise ValueError('Unsupported operating system for certificate verification')
+    if not candidate.is_file():
+        raise ValueError(f'Platform CA bundle is missing: {candidate}')
+    return candidate
 
 
 def main():

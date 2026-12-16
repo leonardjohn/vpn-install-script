@@ -64,6 +64,15 @@ class UpgradeFixture(unittest.TestCase):
         component = {'version':version or mod.PREVIOUS_RELEASE,'deployment_version':mod.BASELINE,'components':hashes}
         self.write(self.state/'component-state.json',(json.dumps(component,sort_keys=True,indent=2)+'\n').encode(),0o600)
 
+    def test_cd22_previous_component_hash_set_is_preserved(self):
+        expected = {
+            'certificates.py': '5e634db0c66f0bfb2745da7dcc2c9e397f6f819e2d2dc29fdab0a40942917015',
+            'vpn_dns.py': '2d0cf11e4f75135ecd8ef32c688d138d1a5f7fd763ec9d785ca885f9568fd071',
+            'vpn-dns': 'aec806111aea9ffd69af21a1e08618e50806edd24c1c773f25f3ea8cfc904780',
+            'vpnctl-info.py': '8f033092c72a44eb3c4d2eb3e5cec3e8b70747bc08f6f1a297b5959220506de6',
+        }
+        self.assertEqual(mod.PREVIOUS_COMPONENT_HASH_SETS_BY_RELEASE[mod.PREVIOUS_RELEASE_22], (expected,))
+
     def test_upgrade_accepts_previous_cd2_metadata_with_original_wrapper(self):
         self._install_previous_cd2_state('68a1c6faa26f64bb0ef4e5c83999ac7f454da47f9b5057492cb5e87738cc411e')
         self.assertEqual(self.tx().run(),0)

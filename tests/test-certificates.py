@@ -19,6 +19,46 @@ import certificates as cert
 from config_reader import parse_env
 
 
+class PlatformCABundleTests(unittest.TestCase):
+    def test_debian_ca_bundle_path(self):
+        original_read = Path.read_text
+        original_is_file = Path.is_file
+        def read_text(path, *args, **kwargs):
+            if path == Path('/etc/os-release'):
+                return 'ID=debian\nVERSION_ID="12"\n'
+            return original_read(path, *args, **kwargs)
+        def is_file(path):
+            if path == Path('/etc/ssl/certs/ca-certificates.crt'):
+                return True
+            return original_is_file(path)
+        with patch.object(Path, 'read_text', read_text), patch.object(Path, 'is_file', is_file):
+            self.assertEqual(cert.system_ca_bundle(), Path('/etc/ssl/certs/ca-certificates.crt'))
+
+    def test_oracle_ca_bundle_path(self):
+        original_read = Path.read_text
+        original_is_file = Path.is_file
+        def read_text(path, *args, **kwargs):
+            if path == Path('/etc/os-release'):
+                return 'ID=ol\nVERSION_ID="9.8"\n'
+            return original_read(path, *args, **kwargs)
+        def is_file(path):
+            if path == Path('/etc/pki/tls/certs/ca-bundle.crt'):
+                return True
+            return original_is_file(path)
+        with patch.object(Path, 'read_text', read_text), patch.object(Path, 'is_file', is_file):
+            self.assertEqual(cert.system_ca_bundle(), Path('/etc/pki/tls/certs/ca-bundle.crt'))
+
+    def test_unsupported_os_ca_bundle_is_rejected(self):
+        original_read = Path.read_text
+        def read_text(path, *args, **kwargs):
+            if path == Path('/etc/os-release'):
+                return 'ID=almalinux\nVERSION_ID="9.8"\n'
+            return original_read(path, *args, **kwargs)
+        with patch.object(Path, 'read_text', read_text):
+            with self.assertRaisesRegex(ValueError, 'Unsupported operating system'):
+                cert.system_ca_bundle()
+
+
 class CertificateTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -34,30 +74,25 @@ class CertificateTests(unittest.TestCase):
         self.addCleanup(setattr, cert, 'DNS_REGISTRATION', cert.DNS_REGISTRATION)
         cert.STATE, cert.SHARED = self.state, self.shared
         cert.DNS_REGISTRATION = self.state / 'dns' / 'registration.json'
-        # Simulate root ownership for temporary manifest fixtures on macOS;
-        # retain the actual permission bits so insecure-mode tests remain meaningful.
-        # Intercept os.stat (not pathlib.Path.stat) because Python 3.13
-        # concrete Path subclasses may bypass a patched pathlib base method.
-        # Only isolated fixture paths receive simulated uid 0; mode bits remain real.
-        real_stat = os.stat
+        # Patch the concrete Path.stat method, not os.stat: older pathlib
+        # accessors can retain the original os.stat callable. Only the fixture
+        # manifest gets a simulated owner; its real mode bits are preserved.
+        manifest_path = cert.DNS_REGISTRATION
+        path_type = type(manifest_path)
+        real_stat = path_type.stat
+        self.manifest_uid = 0
+
         def fixture_stat(path, *args, **kwargs):
             result = real_stat(path, *args, **kwargs)
-            try:
-                inside = Path(path).is_relative_to(self.state)
-            except (TypeError, ValueError):
-                inside = False
-            if inside:
-                class FixtureStat:
-                    def __init__(self, original):
-                        self._original = original
-                        self.st_uid = 0
-                    def __getattr__(self, name):
-                        return getattr(self._original, name)
-                return FixtureStat(result)
-            return result
-        self.statpatch = patch.object(os, 'stat', side_effect=fixture_stat)
-        self.statpatch.start()
-        self.addCleanup(self.statpatch.stop)
+            if path != manifest_path:
+                return result
+            fields = list(result)
+            fields[4] = self.manifest_uid
+            return os.stat_result(fields)
+
+        stat_patch = patch.object(path_type, 'stat', fixture_stat)
+        stat_patch.start()
+        self.addCleanup(stat_patch.stop)
         self.ca = cert.ipv4_cert(self.cfg, self.inbox, True)
 
     def test_chain_rejects_wrong_ip_key_and_root(self):
@@ -106,6 +141,28 @@ class CertificateTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'SAN'):
                     cert.verify(self.inbox, domain, self.ca)
 
+    def test_dns_registration_requires_root_owner_and_private_mode(self):
+        path = cert.DNS_REGISTRATION
+        path.parent.mkdir()
+        manifest = {
+            'state': 'registered', 'instance_id': 'oc-test1',
+            'region': 'us-phoenix-1', 'provider': 'oracle',
+            'zone_name': 'btphost.com',
+            'namespace': 'oc-test1.us-phoenix-1.oracle.btphost.com',
+        }
+        path.write_text(json.dumps(manifest))
+        path.chmod(0o600)
+        self.assertEqual(cert.dns_registration(), manifest)
+
+        self.manifest_uid = 1000
+        with self.assertRaisesRegex(ValueError, 'root-owned mode 0600'):
+            cert.dns_registration()
+
+        self.manifest_uid = 0
+        path.chmod(0o644)
+        with self.assertRaisesRegex(ValueError, 'root-owned mode 0600'):
+            cert.dns_registration()
+
     def test_registered_instance_uses_only_its_wildcard_certificate(self):
         manifest_dir=self.state/'dns'; manifest_dir.mkdir()
         namespace='oc-test1.us-phoenix-1.oracle.btphost.com'
@@ -117,7 +174,7 @@ class CertificateTests(unittest.TestCase):
                        'TLS_CERT_HOST':'web.'+namespace,'SUBSCRIPTION_HOST':'sub.'+namespace})
         captured=[]
         def fake_run(*args,**kwargs): captured.append((args,kwargs))
-        with patch.object(cert,'cloudflare',return_value={'CF_Token':'unit'}), patch.object(cert,'install_acme') as install, patch.object(cert,'run',side_effect=fake_run):
+        with patch.object(cert,'cloudflare',return_value={'CF_Token':'unit'}), patch.object(cert,'install_acme') as install, patch.object(cert,'run',side_effect=fake_run), patch.object(cert,'system_ca_bundle',return_value=Path('/test/ca-bundle')):
             cert.domain_cert(domain,self.inbox,True)
         issue=next(args for args,kw in captured if '--issue' in args)
         self.assertIn('-d',issue); self.assertIn('*.'+namespace,issue)

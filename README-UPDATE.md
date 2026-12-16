@@ -1,39 +1,34 @@
-# VPN Deployment Toolkit v0.1.0-pre10 — release and migration notes
+# VPN Deployment Toolkit — CD3 multi-platform implementation notes
 
 ## Release identity
 
-Management release: `0.1.0-pre10-phase-cd2.2`.
+Development release: `0.1.0-pre10-phase-cd3`.
 
-## Platform scope
+## Fresh-install scope
 
-- Fresh install: Debian 12 amd64 only.
-- In-place management upgrade: Debian 12 amd64 or Oracle Linux 9 aarch64, from the exact matched deployment/helper baselines documented in `docs/PRE10-UPGRADE.md`.
-- Oracle package is upgrade-only; there is no Oracle fresh installer in this source.
-- The supplied legacy `bootstrap.sh` is pinned to pre9.3 and is excluded from the pre10 release packages. No pre10 standalone bootstrap is supplied.
+- Debian 12 amd64 (`x86_64`): APT, `www-data` Nginx worker group, Debian CA bundle.
+- Oracle Linux 9 ARM64 (`aarch64`): DNF, `nginx` worker group, Oracle CA bundle, SELinux persistent file contexts.
 
-## Upgrade an existing deployment
+The platform adapter is shared by the installer and read-only preflight. The pinned binary installer selects the exact architecture-specific Xray and sing-box release assets, validates the GitHub API SHA-256 digest, and checks the extracted ELF architecture before placing either binary. The existing engine version pins are unchanged.
 
-Take a provider snapshot when the provider offers one. If no snapshot facility is available, create a root-only recovery archive of the relevant system configuration, VPN deployment, binaries, SSH material and secrets; verify its SHA-256 manifest and download a protected copy off-host. Such an archive is not a bootable VPS image and does not replace a provider-level disk snapshot. Then verify the matching package using `SHA256SUMS.txt`, extract it into a root-owned working directory, and run:
+## Oracle repository policy
 
-```bash
-sudo bash upgrade.sh
-```
+`qrencode` is required for QR subscription exports. The installer checks availability before package changes and will not enable EPEL or another repository automatically. If unavailable, an operator must review and enable a trusted source that provides it, then rerun preflight. Oracle documents its EPEL release package separately from core OS repositories.
 
-The accepted matched pairs are:
+## SELinux and firewall
 
-- `state.json` version `0.1.0-pre9` plus the exact legacy helper SHA-256 `13ee09141c7d86ee8b38995454ce1b5f6ca2b94646759aeab80b4300d32dc2a4`.
-- `state.json` version `0.1.0-pre9.3` plus the exact pre9.3 helper SHA-256 `acccc3c8826f48638dcda69685e26ada63efcf496ca1144e7ea813de5468561d`.
+SELinux is never disabled. When enabled, the installer requires `semanage` and `restorecon`, adds only exact toolkit-owned file-context rules, and restores default labels on rollback. Nginx subscription files receive `httpd_sys_content_t`; the TLS directory receives `cert_t`; the `/etc/vpn-deploy` parent receives a traversal label while child UNIX permissions continue to enforce access.
 
-The migration retains `state.json` unchanged and writes the management release plus actual deployment baseline to `component-state.json`. Mismatched pairs are rejected. It does not restart services, reinstall VPN engines, regenerate credentials, renew certificates, mutate DNS, or modify firewall, SSH, qdisc or MTU settings.
+The installer does not modify firewalld, nftables, iptables, UFW or OCI security lists. It reports the TCP/UDP ports to authorize separately.
 
-## Fresh Debian installation
+## Upgrade compatibility
 
-Only on a fresh Debian 12 amd64 host, verify the package and run `sudo bash install.sh`. The installer intentionally refuses an existing deployment. Do not use the fresh installer as an upgrade path.
+The CD3 management component accepts exact prior metadata/hash combinations for CD2, CD2.1 and CD2.2, as well as the original pre9 and pre9.3 deployment/helper pairs. New source payload hashes are pinned. The upgrader remains management-only and does not restart services or change runtime VPN state.
 
-## CD2.2 security and release identity
+## Oracle native fixture runner
 
-Management release `0.1.0-pre10-phase-cd2.2` refuses Cloudflare API redirects, validates token files through a no-follow descriptor, and preserves exact CD2/CD2.1 compatibility hash sets. See `docs/CD22-SECURITY-CORRECTIONS.md` and `CD2.2-VERIFICATION-REPORT.md`.
+Run `bash tests/run-oracle9-cd3-validation.sh` as an ordinary user on Oracle Linux 9 aarch64. It performs isolated fixture tests only and does not install or upgrade services.
 
-## Verification limitations
+## Verification limits
 
-The exact RackNerd legacy helper was uploaded and hashed, and fixture tests cover that matched baseline. Native live RackNerd migration, native Oracle Linux 9 ARM64 execution, live Cloudflare mutation, public ACME issuance/renewal and external VPN client traffic remain untested. The full test runner requires `qrencode` and `zbarimg`.
+The current build environment does not have `qrencode` and `zbarimg`, so the QR-dependent pre8 tests and the complete `tests/run-tests.sh` gate cannot be certified here. Native Oracle installation, SELinux enforcing-mode service startup, Oracle DNF dependency resolution, public ACME issuance/renewal, live Cloudflare changes and external VPN client traffic still require native host validation.

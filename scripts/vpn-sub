@@ -112,7 +112,10 @@ def main(argv=None, state=STATE):
         rendered = Path(directory)
         render(config, credentials, rendered)
         profiles = {name: (rendered / name).read_bytes() for name in PROFILES.values()}
-    links = dict(zip(PROTOCOLS, profiles['shadowrocket.txt'].decode().splitlines(), strict=True))
+    profile_links = profiles['shadowrocket.txt'].decode().splitlines()
+    if len(profile_links) != len(PROTOCOLS):
+        raise ValueError('Rendered protocol link count does not match protocol inventory')
+    links = dict(zip(PROTOCOLS, profile_links))
     items = {**urls, **links}
 
     if args.command == 'links':

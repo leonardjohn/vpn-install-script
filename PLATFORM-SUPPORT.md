@@ -1,36 +1,68 @@
-# pre10 platform support
+# CD3 platform support and verification status
 
-## Fresh installation
+## Fresh installation matrix
 
-- **Supported:** Debian 12 amd64 with systemd, using `install.sh`.
-- **Not supported by this release:** fresh installation on Oracle Linux 9 ARM64. The supplied `install.sh` explicitly rejects non-Debian-12 and non-amd64 systems.
-- Oracle Cloud region discovery in the DNS namespace manager does not make the VPN fresh installer Oracle-compatible.
+| Platform | OS package manager | Architecture | Fresh installer | Status |
+|---|---|---|---|---|
+| Debian 12 | APT | amd64 / x86_64 | `install.sh` | Existing supported path retained; regression tests pass |
+| Oracle Linux 9 | DNF | ARM64 / aarch64 | `install.sh` | Implementation added; native installation still pending |
 
-## In-place management upgrade
+The installer accepts only these exact platform/version/architecture combinations. It rejects Oracle x86_64, Debian 13, Debian ARM64 and unrecognized distributions.
 
-The CD2.2 transactional manager accepts only these explicitly matched deployment/helper baselines:
+## Platform-specific behavior
 
-- **Legacy pre9 pair:** `/etc/vpn-deploy/state.json` records `0.1.0-pre9` and the installed `vpnctl-info.py` SHA-256 is `13ee09141c7d86ee8b38995454ce1b5f6ca2b94646759aeab80b4300d32dc2a4`.
-- **pre9.3 pair:** `/etc/vpn-deploy/state.json` records `0.1.0-pre9.3` and the installed `vpnctl-info.py` SHA-256 is `acccc3c8826f48638dcda69685e26ada63efcf496ca1144e7ea813de5468561d`.
+### Debian 12 amd64
 
-The version and helper hash must match exactly. Mismatched, unknown, or locally modified variants are rejected; the original deployment state is retained.
+- Nginx account/group: `www-data`.
+- CA bundle: `/etc/ssl/certs/ca-certificates.crt`.
+- Packages installed with APT.
+- Debian default site baseline and rollback retained.
 
-Supported target platforms:
+### Oracle Linux 9 ARM64
 
-- **Debian:** Debian 12 amd64, using the Debian package.
-- **Oracle:** Oracle Linux 9 aarch64 (ARM64), using the upgrade-only package.
+- Nginx account/group: `nginx`.
+- CA bundle: `/etc/pki/tls/certs/ca-bundle.crt`.
+- Packages installed with DNF.
+- `Xray-linux-arm64-v8a.zip` and `sing-box-1.14.4-linux-arm64.tar.gz` are selected for the existing pinned versions; asset digests are fetched from the official GitHub release API and verified before extraction/placement.
+- Nginx's packaged `conf.d/default.conf` is baselined and temporarily moved aside; rollback restores it.
+- SELinux is not disabled. Exact file-context rules are added for TLS and subscription paths and rolled back only when created by this installer.
+- The installer does not modify firewalld/nftables/iptables/UFW or OCI security lists.
+- `qrencode` is required. The installer checks whether it is already installed or available from currently enabled repositories; it does not enable EPEL automatically.
 
-The Oracle package is **not** a fresh installer. It contains only the transactional management upgrade and its management payload. Do not use it to provision a new Oracle VPS.
+## Management upgrade scope
+
+The transactional management upgrader recognizes:
+
+- Original pre9 deployment with the exact legacy `vpnctl-info.py` hash.
+- Original pre9.3 deployment with the exact pre9.3 `vpnctl-info.py` hash.
+- CD2 and CD2.1 component metadata with their exact historical helper hash sets.
+- CD2.2 component metadata with the exact CD2.2 helper hash set.
+
+Unknown or mismatched component states are rejected. The upgrade does not replace Xray/sing-box binaries, engine configs, credentials, certificates, firewall rules, qdisc, MTU or SSH settings and does not restart services.
 
 ## Verification status
 
-- **Corrected-source targeted tests:** 97/97 Python tests passed across the nine suites listed in `TEST-REPORT.md`, in an isolated Debian 13 x86_64 environment.
-- **Native Debian 12 amd64 package regression:** 107/107 Python tests passed on the pre-documentation package SHA-256 `1acdf62efa970109467c3d335c7827719a4f0c2f46139dd6dae61dc95890fd52`; the full runner also passed pre9 CLI shell checks. This is fixture/regression-only, not installation or upgrade.
-- **Package integrity:** the user's post-restoration audit reported 75/75 Debian package members and 19/19 Oracle package members matching source bytes and Unix modes. These package hashes predate the documentation reconciliation overlay and must be regenerated after rebuilding.
-- **Native Oracle Linux 9.8 ARM64 fixture validation:** 55/55 passed using Python 3.9.25 (CD2.2 security 9/9, transactional upgrade 22/22, DNS manager 24/24). Tests used isolated fixtures; the host had no existing VPN deployment. This is not a live CD2.2 production migration.
-- **RackNerd production history:** the user reported the earlier Phase C/D2 management upgrade on Debian 12 amd64. That history does not establish deployment of the final CD2.2 release.
-- **macOS candidate-2 evidence:** the earlier user-supplied 104/104 run applies to a different candidate-2 source revision and must not be attributed to the corrected source or rebuilt packages.
+- Source archive SHA-256: `4db4d77fe03252811ebcbc1f0dbd1191b335cba9a1e88ab49de969fa0d14c94b`.
+- Bash syntax: passed for shell scripts.
+- Python compilation: passed for 26 Python files.
+- Platform adapter tests: 9/9 passed.
+- Certificates: 10/10 passed, including platform CA bundle selection.
+- Installer integration: 10/10 passed.
+- Transactional upgrade: 23/23 passed, including CD2.2 prior-state acceptance.
+- Other completed suites: BBR 11/11; CD2.2 security 9/9; management upgrade 9/9; ML-KEM 1/1; DNS 24/24; network optimization 4/4.
+- Pre8 selected non-QR tests: 6/6 passed; the 20-second REALITY probe deadline test passed separately (1/1).
+- Bootstrap, installer metadata and pre9 CLI shell checks passed.
 
-## Remaining limitations
+The build container lacks `qrencode` and `zbarimg`; therefore QR-dependent pre8 tests and the complete test runner were not completed here. A previous user-reported native Oracle 9.8 ARM64 fixture run passed 55/55 tests for the CD2.2 candidate; this is not native CD3 installer verification.
 
-A live Oracle migration, live Cloudflare DNS mutation/propagation, public ACME issuance/renewal, and external VPN client traffic remain unverified. Native Oracle ARM64 fixture validation is recorded above. The complete QR-dependent pre8 and pre9 CLI checks must be completed on the exact final rebuilt package before publication. Take a provider snapshot before any production migration. If unavailable, create and verify a root-only recovery archive downloaded off-host; it is not a bootable VPS image.
+## Required before production
+
+1. Run the complete regression suite with `qrencode` and `zbarimg` on a supported test host.
+2. Run the new preflight and package availability checks on the actual Oracle Linux 9.8 ARM64 VPS.
+3. Confirm whether `qrencode` is available from an enabled trusted repository; do not auto-enable EPEL.
+4. Exercise SELinux enforcing mode and verify Nginx can read the certificate and subscription profiles without AVC denials.
+5. Verify DNF package transaction, ARM64 binary download digests, ELF architecture and engine config validation.
+6. Complete fresh Oracle install on a disposable/snapshotted instance, validate services, ports, certificate renewal and client traffic.
+7. Repeat Debian 12 package regression against the exact CD3 artifact.
+
+This source revision is a development candidate, not production-certified.

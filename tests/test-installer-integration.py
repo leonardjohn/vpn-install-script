@@ -25,7 +25,7 @@ class InstallerIntegrationTests(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stderr)
             path=state/'component-state.json'; self.assertEqual(path.stat().st_mode & 0o777,0o600)
             data=json.loads(path.read_text())
-            self.assertEqual(data['version'],'0.1.0-pre10-phase-cd2.2')
+            self.assertEqual(data['version'],'0.1.0-pre10-phase-cd3')
             self.assertEqual(data['deployment_version'],'0.1.0-pre9.3')
             for name,digest in data['components'].items():
                 self.assertEqual(hashlib.sha256((state/'scripts'/name).read_bytes()).hexdigest(),digest)

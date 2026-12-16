@@ -1,3 +1,13 @@
+CD3 MULTI-PLATFORM DEVELOPMENT ADDENDUM (2026-12-16)
+Development release: 0.1.0-pre10-phase-cd3.
+Fresh-install targets: Debian 12 amd64 and Oracle Linux 9 aarch64.
+Added lib/platform.sh platform adapter, DNF/Oracle package mapping, Nginx account/default-site handling, Oracle CA bundle selection, ARM64 Xray/sing-box asset selection, SELinux file-context setup/rollback and Oracle-aware read-only preflight.
+Management upgrader payload hash pin updated for the platform-aware certificates.py and exact CD2.2 component metadata/hash baseline added to prior-state compatibility.
+No automatic EPEL enablement. No host firewall modification. SELinux is not disabled.
+Build-container results: Bash syntax passed; Python compilation passed for 26 files; platform tests 9/9; certificate tests 10/10; installer integration 10/10; pre10 transaction 23/23; BBR 11/11; CD2.2 security 9/9; management upgrade 9/9; ML-KEM 1/1; network optimization 4/4; DNS 24/24; selected pre8 non-QR tests 6/6; 20-second REALITY timeout test passed separately (1/1); bootstrap, installer metadata and pre9 CLI shell checks passed.
+Not completed in build container: QR-dependent pre8 checks and complete tests/run-tests.sh gate (qrencode and zbarimg unavailable); native Oracle CD3 installation; SELinux enforcing runtime validation; live DNF package resolution; public ACME issuance/renewal; live Cloudflare mutation/propagation; external client traffic.
+Candidate only; do not treat as production-certified until native Oracle and Debian final-package validation completes.
+
 # CD2.2 candidate notice
 
 Not approved for production. See `CD2.2-VERIFICATION-REPORT.md` at the package root for current evidence and blockers. The following earlier material is retained as historical context.
@@ -238,7 +248,7 @@ This is not production certification. Native Debian 12 package regression eviden
 CD2.2 FINAL PACKAGE REBUILD AUDIT
 Debian 12 amd64 package: 75 members; source byte/mode comparison PASS; ZIP CRC PASS.
 Oracle Linux 9 aarch64 upgrade-only package: 19 members; source byte/mode comparison PASS; ZIP CRC PASS.
-Shared package members: 19/19 identical. Extracted Debian package smoke: pre10 22/22, security 9/9, DNS 24/24. Extracted Oracle static smoke: Python compilation, Bash syntax and upgrader --help PASS.
+Shared package members: 19/19 identical. Extracted Debian package smoke: pre10 23/23, security 9/9, DNS 24/24. Extracted Oracle static smoke: Python compilation, Bash syntax and upgrader --help PASS.
 Full QR-dependent pre8 regression, pre9 CLI shell test, native platform host execution and live services remain incomplete/unverified.
 
 CD2.2 Oracle redirect error-path correction (2026-12-15): HTTP error formatting now safely handles an HTTPError without a readable response stream. The redirect regression asserts the redirect handler returns None and only the original Cloudflare API request is issued. This preserves fail-closed redirect handling and does not replay the bearer token. Native Oracle Linux 9 validation remains required.

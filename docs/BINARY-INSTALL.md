@@ -1,28 +1,21 @@
-# Pinned binary installation — pre5
+# Pinned binary installation — CD3 multi-platform candidate
 
-This step installs only the Xray and sing-box command-line executables. It does **not** install or enable systemd services, write server configs, open ports, issue certificates, change firewall rules, or start listeners.
+This step installs only the pinned Xray and sing-box executables. It does not create configs, users, services, firewall rules, certificates, or start daemons.
 
-Pinned releases match the versions used in the VMISS reference deployment:
+Pinned releases match the existing VMISS reference deployment:
 
-- Xray-core `v26.10.31`, asset `Xray-linux-64.zip`
-- sing-box `v1.14.4`, asset `sing-box-1.14.4-linux-amd64.tar.gz`
+- Xray-core `v26.10.31`.
+- sing-box `v1.14.4`.
 
-The installer retrieves release metadata from the official GitHub API and requires a `sha256:` digest for each exact asset. It refuses to download/install if the digest is missing or invalid. It also refuses to overwrite any existing `xray` or `sing-box` executable.
+Architecture-specific assets:
 
-## Run on a fresh Debian 12 amd64 server
+| Platform | Xray asset | sing-box asset |
+|---|---|---|
+| Linux amd64 | `Xray-linux-64.zip` | `sing-box-1.14.4-linux-amd64.tar.gz` |
+| Linux ARM64 | `Xray-linux-arm64-v8a.zip` | `sing-box-1.14.4-linux-arm64.tar.gz` |
 
-```bash
-sudo bash scripts/install-pinned-binaries.sh
-sudo bash scripts/check-binaries.sh
-```
+The installer retrieves official GitHub release metadata and requires a valid `sha256:` digest for each exact asset. It refuses missing/invalid digests, unexpected download URLs, checksum mismatch and ELF architecture mismatch. It tests both binaries before placement and refuses to overwrite any existing `xray` or `sing-box` executable.
 
-Required utilities: `curl`, `jq`, `unzip`, `tar`, `sha256sum`, `file`, `find`, and `install`. If needed, install the Debian packages with `apt-get install -y curl jq unzip tar coreutils file findutils`. The script deliberately does not install missing packages automatically.
+Required utilities: `curl`, `jq`, `unzip`, `tar`, `sha256sum`, `file`, `find`, and `install`. The full installer provisions these using APT on Debian 12 or DNF on Oracle Linux 9. Standalone invocation requires them to be present already.
 
-Expected effects:
-
-- Adds `/usr/local/bin/xray`
-- Adds `/usr/local/bin/sing-box`
-- Uses a temporary root-only directory under `/var/tmp`, removed on exit
-- Does not create users, groups, config directories, services, certificates, or listeners
-
-If a GitHub API asset digest is unavailable, the script stops rather than trusting an unverified download. No fallback to a third-party mirror is used.
+The temporary root-only directory is created under `/var/tmp` and removed on exit. No systemd services, listeners, configs, users, certificates or firewall rules are created or changed.

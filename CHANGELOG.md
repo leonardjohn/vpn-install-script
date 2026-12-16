@@ -1,3 +1,16 @@
+# Changelog
+
+# v0.1.0-pre10 Phase CD3 multi-platform fresh-install candidate (2026-12-16)
+
+- Add exact platform detection for Debian 12 amd64 and Oracle Linux 9 ARM64.
+- Add APT/DNF package adapters, platform-specific Nginx account/default-site handling and Oracle CA bundle selection.
+- Select pinned Xray and sing-box Linux assets by architecture; require official release API SHA-256 and verify ELF architecture.
+- Add narrow SELinux file-context setup and rollback for Oracle Linux; never disable SELinux.
+- Preserve host/provider firewall rules and report required port exposure instead of opening ports automatically.
+- Add Oracle-native fixture runner and platform/SELinux/CA-bundle regression coverage.
+- Extend transactional management upgrade compatibility to the exact previous CD2.2 component/hash baseline.
+- Candidate only: native Oracle fresh-install, SELinux enforcing runtime, DNF dependency resolution, QR-dependent full regression and live service/client tests remain pending.
+
 # v0.1.0-pre10 Phase C/D2.2 security corrective release candidate
 
 - Refuse all Cloudflare API redirects using a dedicated no-redirect opener; bearer authorization is not replayed to redirect targets.
