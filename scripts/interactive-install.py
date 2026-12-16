@@ -58,7 +58,10 @@ def collect(root, destination):
     template = 'server.env.example'
     preset_config = parse_env(root / 'config' / template)
     token_path = Path(preset_config['CF_TOKEN_FILE'])
-    racknerd = (preset == 'racknerd' or node == 'racknerd-82e5e47')
+    racknerd = (
+        preset == 'racknerd'
+        or (preset != 'interactive' and node == 'racknerd-82e5e47')
+    )
     if racknerd and valid_cloudflare_file(token_path):
         with destination.open('x') as file:
             file.write(''.join(f'{key}={value}\n' for key, value in preset_config.items()))

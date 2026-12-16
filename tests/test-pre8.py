@@ -224,12 +224,22 @@ class Pre8Tests(unittest.TestCase):
 
     def interactive(self, answers, path):
         try:
-            return subprocess.run([sys.executable, SCRIPTS / 'interactive-install.py', path],
-                                  input='\n'.join(answers) + '\n', text=True,
-                                  capture_output=True, timeout=10)
+            env = os.environ.copy()
+            env['VPN_INSTALL_PRESET'] = 'interactive'
+
+            return subprocess.run(
+                [sys.executable, SCRIPTS / 'interactive-install.py', path],
+                input='\n'.join(answers) + '\n',
+                text=True,
+                capture_output=True,
+                timeout=10,
+                env=env,
+            )
         except subprocess.TimeoutExpired as error:
-            self.fail(f'Interactive installer fixture {path.name!r} exceeded 10 seconds. '
-                      f'Last output: {error.stdout!r} {error.stderr!r}')
+            self.fail(
+                f'Interactive installer fixture {path.name!r} exceeded 10 seconds. '
+                f'Last output: {error.stdout!r} {error.stderr!r}'
+            )
 
 
     def test_acme_digest_is_pinned_and_not_an_operator_setting(self):
