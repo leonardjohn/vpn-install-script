@@ -283,3 +283,8 @@ No commit, push, tag, GitHub release, or production upgrade is claimed by
 this addendum. Native Oracle Linux 9 ARM64 execution of this corrected CD2.2
 source, live Cloudflare mutation/propagation, public ACME issuance/renewal,
 and external VPN traffic remain unverified.
+
+CD3 corrective source update:
+- Integrated opt-in Oracle wildcard DNS onboarding into interactive domain-mode fresh installation.
+- DNS registration remains explicitly confirmed by typing CREATE; non-interactive --config and IPv4 modes are excluded.
+- The verified DNS registration manifest populates the deployment hostnames before certificate issuance.

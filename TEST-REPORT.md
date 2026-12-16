@@ -32,3 +32,9 @@ Bash syntax passed for the shell scripts. Python syntax compilation passed for 2
 - Oracle Linux 9 aarch64: run platform preflight and the CD3 fixture kit, then test the fresh installer only on a disposable/snapshotted VPS.
 - SELinux enforcing mode: verify Nginx access to TLS certificates and subscription profiles; review AVC denials.
 - Live ACME, DNS propagation and VPN client traffic are not tested.
+
+### Integrated Oracle DNS onboarding corrective tests
+
+- Added static integration checks proving the interactive Oracle domain-mode installer offers DNS onboarding, calls registration and manifest-based configuration before certificate issuance, and does not invoke the flow for non-interactive config or IPv4 deployments.
+- The existing DNS unit suite continues to cover explicit CREATE confirmation, DNS-only wildcard creation, recursive resolver verification, manifest permissions, idempotency, ownership checks, and rollback on propagation failure.
+- These new tests are source-level regression checks; no additional live Cloudflare mutation was performed for this corrective update.

@@ -32,3 +32,13 @@ Run `bash tests/run-oracle9-cd3-validation.sh` as an ordinary user on Oracle Lin
 ## Verification limits
 
 The current build environment does not have `qrencode` and `zbarimg`, so the QR-dependent pre8 tests and the complete `tests/run-tests.sh` gate cannot be certified here. Native Oracle installation, SELinux enforcing-mode service startup, Oracle DNF dependency resolution, public ACME issuance/renewal, live Cloudflare changes and external VPN client traffic still require native host validation.
+
+## Corrective update: integrated Oracle DNS onboarding
+
+Interactive Oracle domain-mode installations now offer an optional wildcard DNS
+registration step. The existing DNS manager remains the only component that
+mutates Cloudflare: it displays the proposed DNS-only record and requires the
+operator to type `CREATE`. After successful propagation verification, the
+installer applies hostnames from the protected registration manifest before
+certificate issuance. Non-interactive `--config`, IPv4, and non-Oracle installs
+are not affected. See `CD3-DNS-ONBOARDING-APPLY-INSTRUCTIONS.md`.

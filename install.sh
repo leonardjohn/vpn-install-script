@@ -65,6 +65,33 @@ python3 "$HERE/scripts/validate-server-config.py" "$CONFIG"
 value() {
   PYTHONPATH="$HERE/scripts" python3 -c 'import sys; from config_reader import parse_env; print(parse_env(sys.argv[1]).get(sys.argv[2], ""))' "$CONFIG" "$1"
 }
+# Optional first-install DNS onboarding. Never run for --config/non-interactive
+# deployments, IPv4 mode, or the established RackNerd preset. DNS registration
+# remains explicitly opt-in and the DNS manager requires the operator to type CREATE.
+if (( $# == 0 )) && [[ "$(value ADDRESS_MODE)" == domain ]] &&
+   [[ -f /etc/oracle-release ]] && [[ -t 0 ]]; then
+  printf '\nOracle Cloud DNS onboarding is available for this domain deployment.\n'
+  if [[ "$(value BASE_DOMAIN)" != "" && "$(value CF_TOKEN_FILE)" != "" ]]; then
+    if read -r -p 'Automatically register this Oracle instance wildcard DNS record? [y/N]: ' dns_onboard; then
+      case "$dns_onboard" in
+        y|Y|yes|YES)
+          token_file="$(value CF_TOKEN_FILE)"
+          [[ "$token_file" == /* ]] || die 'Cloudflare token path must be absolute.'
+          [[ -f "$token_file" && ! -L "$token_file" ]] || die 'Cloudflare token file is missing or is a symlink.'
+          python3 "$HERE/scripts/vpn_dns.py" register \
+            --provider auto --region auto --domain "$(value BASE_DOMAIN)" \
+            --token-file "$token_file"
+          python3 "$HERE/scripts/vpn_dns.py" configure --config "$CONFIG"
+          python3 "$HERE/scripts/validate-server-config.py" "$CONFIG"
+          log 'Oracle wildcard DNS registered and deployment hostnames populated from the protected manifest.'
+          ;;
+        *) log 'Oracle DNS onboarding skipped; manually configured hostnames will be used.' ;;
+      esac
+    fi
+  else
+    die 'Oracle DNS onboarding requires BASE_DOMAIN and CF_TOKEN_FILE in the deployment configuration.'
+  fi
+fi
 command -v ss >/dev/null && command -v openssl >/dev/null || {
   if [[ "$PLATFORM_FAMILY" == debian ]]; then
     export DEBIAN_FRONTEND=noninteractive

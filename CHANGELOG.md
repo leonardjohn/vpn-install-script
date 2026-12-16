@@ -179,3 +179,11 @@ Optional `TCP_CONGESTION_CONTROL=auto|bbr|cubic` (default auto, no changes). Exp
 - Keep live Cloudflare, DNS propagation, ACME issuance/renewal, native Oracle ARM64 execution and production migration explicitly unverified.
 
 - Validate safe source file modes separately from installed helper modes; normalize protected installed payloads to 0600/0700 while preserving repository/package executable bits.
+
+### CD3 corrective update — integrated Oracle DNS onboarding
+
+- Interactive Oracle domain-mode fresh installs now offer optional per-instance wildcard DNS registration before certificate issuance.
+- Registration uses OCI region discovery, the configured Cloudflare zone and protected token file, then requires the DNS manager's explicit `CREATE` confirmation.
+- The installer applies hostnames from the verified registration manifest (`reality`, `web`, and `sub`) before continuing.
+- Non-interactive `--config` installs, IPv4 deployments and the established RackNerd preset do not invoke the onboarding flow.
+- DNS registration remains a separately managed resource and is not automatically deleted by installer rollback.

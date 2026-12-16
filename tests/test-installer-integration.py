@@ -67,4 +67,26 @@ class InstallerIntegrationTests(unittest.TestCase):
     def test_dns_registration_is_opt_in(self):
         self.assertNotIn('register --provider',self.upgrade)
         self.assertNotIn('CF_TOKEN',self.manager)
+
+    def test_interactive_oracle_installer_offers_dns_onboarding(self):
+        self.assertIn('(( $# == 0 ))', self.install)
+        self.assertIn('[[ -f /etc/oracle-release ]]', self.install)
+        self.assertIn('[[ -t 0 ]]', self.install)
+        self.assertIn('Automatically register this Oracle instance wildcard DNS record?', self.install)
+        self.assertIn('scripts/vpn_dns.py" register', self.install)
+        self.assertIn('--provider auto --region auto', self.install)
+        self.assertIn('configure --config "$CONFIG"', self.install)
+
+    def test_dns_onboarding_precedes_certificate_issuance(self):
+        register = self.install.index('scripts/vpn_dns.py" register')
+        configure = self.install.index('scripts/vpn_dns.py" configure')
+        certificate = self.install.index('python3 "$STATE/scripts/certificates.py" initial')
+        self.assertLess(register, configure)
+        self.assertLess(configure, certificate)
+
+    def test_dns_onboarding_does_not_run_for_config_or_ipv4_installs(self):
+        block = self.install[self.install.index('# Optional first-install DNS onboarding.'):]
+        self.assertIn('(( $# == 0 ))', block)
+        self.assertIn('$(value ADDRESS_MODE)" == domain', block)
+        self.assertIn('[[ -f /etc/oracle-release ]]', block)
 if __name__=='__main__': unittest.main(verbosity=2)
