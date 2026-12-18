@@ -15,6 +15,7 @@ class FakeCF:
     def __init__(self,*a): self.records_db={}; self.calls=[]
     def zone(self,name): return {'id':'zone-test','name':name}
     def records(self,z,n): return [r for r in self.records_db.values() if r['name']==n]
+    def record(self,z,i): return self.records_db.get(i)
     def create(self,z,b):
         r={**b,'id':'record-1'}; self.records_db[r['id']]=r; self.calls.append(('create',r.copy())); return r
     def update(self,z,i,b):
@@ -23,7 +24,7 @@ class FakeCF:
 
 class DNSCoreTests(unittest.TestCase):
     def setUp(self):
-        self.tmp=tempfile.TemporaryDirectory(); self.root=Path(self.tmp.name); self.state=self.root/'state'; self.token=self.root/'token.env'; self.token.write_text('CF_Token=unit-test-token\n'); self.token.chmod(0o600)
+        self.tmp=tempfile.TemporaryDirectory(); self.root=Path(self.tmp.name).resolve(); self.state=self.root/'state'; self.token=self.root/'token.env'; self.token.write_text('CF_Token=unit-test-token\n'); self.token.chmod(0o600)
         self.cf=FakeCF(); self.input=patch('builtins.input',return_value='CREATE'); self.input.start()
         self.cfpatch=patch.object(mod,'Cloudflare',return_value=self.cf); self.cfpatch.start()
         self.dnspatch=patch.object(mod,'verify_dns',return_value=True); self.dnspatch.start()
@@ -183,6 +184,316 @@ class DNSCoreTests(unittest.TestCase):
         m=json.loads((self.state/'registration.json').read_text())
         self.assertEqual(m['content'],'8.8.8.8')
         self.assertEqual(self.cf.records_db['record-1']['content'],'8.8.8.8')
+    def test_recover_registration_after_remote_create_before_manifest(self):
+        plan={'provider':'oracle','region':'us-west','region_raw':'us-west','instance_id':'oc1',
+              'namespace':'oc1.us-west.oracle.btphost.com','record_name':'*.oc1.us-west.oracle.btphost.com',
+              'content':'8.8.8.8','proxied':False,'zone_name':'btphost.com','registration_id':'reg-1'}
+        marker=f"{mod.OWNER}:reg-1"
+        body={'type':'A','name':plan['record_name'],'content':'8.8.8.8','ttl':1,'proxied':False,'comment':marker}
+        self.cf.records_db['record-1']={**body,'id':'record-1'}
+        mod.atomic_json(self.state/'pending.json',{'action':'register','zone_id':'zone-test','plan':plan,'body':body,'owner_marker':marker,'created_at':123})
+        self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),0)
+        manifest=json.loads((self.state/'registration.json').read_text())
+        self.assertEqual(manifest['record_id'],'record-1')
+        self.assertFalse((self.state/'pending.json').exists())
+
+    def test_recover_registration_clears_intent_when_create_never_happened(self):
+        plan={'provider':'oracle','region':'us-west','region_raw':'us-west','instance_id':'oc1',
+              'namespace':'oc1.us-west.oracle.btphost.com','record_name':'*.oc1.us-west.oracle.btphost.com',
+              'content':'8.8.8.8','proxied':False,'zone_name':'btphost.com','registration_id':'reg-1'}
+        marker=f'{mod.OWNER}:reg-1'
+        body={'type':'A','name':plan['record_name'],'content':'8.8.8.8','ttl':1,'proxied':False,'comment':marker}
+        mod.atomic_json(self.state/'pending.json',{'action':'register','zone_id':'zone-test','plan':plan,
+            'body':body,'owner_marker':marker,'created_at':123})
+        self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),0)
+        self.assertFalse((self.state/'pending.json').exists())
+        self.assertFalse((self.state/'registration.json').exists())
+
+    def test_recover_unregister_after_remote_delete_before_manifest_unlink(self):
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        manifest=json.loads((self.state/'registration.json').read_text())
+        self.cf.delete(manifest['zone_id'],manifest['record_id'])
+        mod.atomic_json(self.state/'pending.json',{'action':'unregister','manifest':manifest,'requested_at':123})
+        self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),0)
+        self.assertFalse((self.state/'registration.json').exists())
+        self.assertFalse((self.state/'pending.json').exists())
+
+    def test_recover_unregister_finishes_remote_delete_idempotently(self):
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        manifest=json.loads((self.state/'registration.json').read_text())
+        mod.atomic_json(self.state/'pending.json',{'action':'unregister','manifest':manifest,'requested_at':123})
+        self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),0)
+        self.assertNotIn(manifest['record_id'],self.cf.records_db)
+        self.assertFalse((self.state/'registration.json').exists())
+
+    def test_recover_update_after_remote_update_before_manifest_write(self):
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        manifest=json.loads((self.state/'registration.json').read_text())
+        self.cf.update(manifest['zone_id'],manifest['record_id'],{**self.cf.records_db[manifest['record_id']],'content':'1.1.1.1'})
+        mod.atomic_json(self.state/'pending.json',{'action':'update','manifest':manifest,'desired_content':'1.1.1.1','updated_at':456})
+        self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),0)
+        updated=json.loads((self.state/'registration.json').read_text())
+        self.assertEqual(updated['content'],'1.1.1.1')
+        self.assertFalse((self.state/'pending.json').exists())
+
+    def test_recover_interrupted_registration_rollback(self):
+        plan={'provider':'oracle','region':'us-west','region_raw':'us-west','instance_id':'oc1',
+              'namespace':'oc1.us-west.oracle.btphost.com','record_name':'*.oc1.us-west.oracle.btphost.com',
+              'content':'8.8.8.8','proxied':False,'zone_name':'btphost.com','registration_id':'reg-rollback'}
+        marker=f'{mod.OWNER}:reg-rollback'
+        self.cf.records_db['record-1']={'id':'record-1','type':'A','name':plan['record_name'],
+            'content':'8.8.8.8','ttl':1,'proxied':False,'comment':marker}
+        mod.atomic_json(self.state/'pending.json',{'action':'register_rollback','zone_id':'zone-test',
+            'plan':plan,'owner_marker':marker,'record_id':'record-1','created_at':123,
+            'body':{k:v for k,v in self.cf.records_db['record-1'].items() if k!='id'}})
+        self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),0)
+        self.assertNotIn('record-1',self.cf.records_db)
+        self.assertFalse((self.state/'pending.json').exists())
+
+    def test_recover_interrupted_update_rollback(self):
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        manifest=json.loads((self.state/'registration.json').read_text())
+        old_record=self.cf.records_db[manifest['record_id']].copy()
+        self.cf.update(manifest['zone_id'],manifest['record_id'],{**old_record,'content':'1.1.1.1'})
+        mod.atomic_json(self.state/'pending.json',{'action':'update_rollback','manifest':manifest,
+            'target_content':'1.1.1.1','old_record':old_record})
+        self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),0)
+        self.assertEqual(self.cf.records_db[manifest['record_id']]['content'],'8.8.8.8')
+        self.assertFalse((self.state/'pending.json').exists())
+
+    def test_recovery_rejects_owner_marker_on_unexpected_record_id(self):
+        rows=[{'id':'other-record','comment':f'{mod.OWNER}:expected','proxied':False}]
+        with self.assertRaisesRegex(mod.DNSError,'unexpected record'):
+            mod.exact_owned_record(rows,'record-1',f'{mod.OWNER}:expected')
+
+    def test_state_directory_symlink_is_rejected(self):
+        real=self.root/'real-state'; real.mkdir(mode=0o700)
+        self.state.symlink_to(real, target_is_directory=True)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),2)
+        self.assertEqual(self.cf.calls,[])
+
+    def test_manifest_rejects_symlink_and_hardlink(self):
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        manifest=self.state/'registration.json'
+        alias=self.state/'alias.json'
+        os.link(manifest,alias)
+        with self.assertRaisesRegex(mod.DNSError,'hard link'):
+            mod.read_manifest(manifest)
+        alias.unlink()
+        link=self.state/'manifest-link.json'
+        link.symlink_to(manifest)
+        with self.assertRaises(mod.DNSError):
+            mod.read_manifest(link)
+
+    def test_pending_journal_rejects_hardlink(self):
+        journal=self.state/'pending.json'
+        mod.atomic_json(journal,{'action':'unknown'})
+        os.link(journal,self.state/'pending-alias.json')
+        with self.assertRaisesRegex(mod.DNSError,'hard link'):
+            mod.read_secure_json(journal,'DNS transaction journal')
+
+    def register_fixture(self):
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west',
+            '--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        return json.loads((self.state/'registration.json').read_text())
+
+    def journal(self, data):
+        path=self.state/'pending.json'
+        mod.atomic_json(path,data)
+        return path
+
+    def test_dry_run_never_creates_state_dir_or_lock(self):
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west',
+            '--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token),'--dry-run'),0)
+        self.assertFalse(self.state.exists())
+        self.assertEqual(self.cf.calls,[])
+
+    def test_pending_blocks_all_non_recovery_commands_without_writes(self):
+        m=self.register_fixture()
+        journal=self.journal({'action':'unregister','manifest':m,'requested_at':123})
+        cfg=self.root/'server.env'; cfg.write_text('SERVER_ADDRESS=old.example')
+        (self.state/'operation.lock').unlink()
+        before={p.name:p.read_bytes() for p in self.state.iterdir()}
+        commands=[('status',),('verify',),('configure','--config',str(cfg)),
+            ('configure','--config',str(cfg),'--dry-run'),
+            ('unregister','--token-file',str(self.token),'--dry-run'),
+            ('unregister','--token-file',str(self.token)),
+            ('unregister','--token-file',str(self.token),'--confirm'),
+            ('update','--token-file',str(self.token),'--public-ip','1.1.1.1','--dry-run'),
+            ('update','--token-file',str(self.token),'--public-ip','1.1.1.1'),
+            ('register','--provider','oracle','--region','us-west','--domain','btphost.com',
+             '--public-ip','8.8.8.8','--token-file',str(self.token),'--dry-run')]
+        for command in commands:
+            with self.subTest(command=command):
+                self.assertEqual(self.run_cli(*command),2)
+                self.assertEqual({p.name:p.read_bytes() for p in self.state.iterdir()},before)
+                self.assertEqual(len(self.cf.calls),1)
+                self.assertEqual(cfg.read_text(),'SERVER_ADDRESS=old.example')
+        self.assertTrue(journal.exists())
+
+    def test_insecure_state_dir_is_not_tightened(self):
+        self.state.mkdir(mode=0o755)
+        # mkdir honors the runner's umask 077; force only this isolated
+        # fixture to be insecure and verify the precondition.
+        self.state.chmod(0o755)
+        self.assertEqual(stat.S_IMODE(self.state.stat().st_mode), 0o755)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west',
+            '--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token),'--dry-run'),2)
+        self.assertEqual(stat.S_IMODE(self.state.stat().st_mode),0o755)
+        self.assertEqual(list(self.state.iterdir()),[])
+
+    def test_update_and_unregister_refuse_changed_content_type_and_name(self):
+        m=self.register_fixture()
+        original=self.cf.records_db['record-1'].copy()
+        for field,value in [('content','1.1.1.1'),('type','TXT'),('name','*.different.example')]:
+            with self.subTest(field=field):
+                self.cf.records_db['record-1']={**original,field:value}
+                self.assertEqual(self.run_cli('update','--public-ip','9.9.9.9','--token-file',str(self.token)),2)
+                self.assertEqual(self.run_cli('unregister','--confirm','--token-file',str(self.token)),2)
+        self.assertEqual(len(self.cf.calls),1)
+
+    def test_unregister_recovery_checks_local_before_remote_delete(self):
+        m=self.register_fixture()
+        journal=self.journal({'action':'unregister','manifest':m,'requested_at':123})
+        manifest=self.state/'registration.json'
+        mod.atomic_json(manifest,{**m,'content':'1.1.1.1'})
+        before=manifest.read_bytes()
+        self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),2)
+        self.assertEqual(manifest.read_bytes(),before)
+        self.assertTrue(journal.exists())
+        self.assertEqual(len(self.cf.calls),1)
+
+    def test_unregister_recovery_rejects_changed_remote_content(self):
+        m=self.register_fixture()
+        journal=self.journal({'action':'unregister','manifest':m,'requested_at':123})
+        self.cf.records_db['record-1']['content']='1.1.1.1'
+        self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),2)
+        self.assertTrue(journal.exists())
+        self.assertEqual(len(self.cf.calls),1)
+
+    def test_unregister_recovery_refuses_renamed_remote_record(self):
+        m=self.register_fixture()
+        journal=self.journal({'action':'unregister','manifest':m,'requested_at':123})
+        self.cf.records_db['record-1']['name']='*.different.example'
+        self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),2)
+        self.assertTrue(journal.exists()); self.assertEqual(len(self.cf.calls),1)
+
+    def test_update_recovery_refuses_unrelated_local_manifest(self):
+        m=self.register_fixture()
+        self.cf.records_db['record-1']['content']='1.1.1.1'
+        journal=self.journal({'action':'update','manifest':m,'desired_content':'1.1.1.1','updated_at':123})
+        manifest=self.state/'registration.json'
+        mod.atomic_json(manifest,{**m,'record_id':'different-record'})
+        before=manifest.read_bytes()
+        self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),2)
+        self.assertEqual(manifest.read_bytes(),before); self.assertTrue(journal.exists())
+
+    def test_update_rollback_refuses_inconsistent_saved_record(self):
+        m=self.register_fixture()
+        old=self.cf.records_db['record-1'].copy()
+        self.cf.records_db['record-1']['content']='1.1.1.1'
+        journal=self.journal({'action':'update_rollback','manifest':m,'target_content':'1.1.1.1',
+                              'old_record':{**old,'name':'*.foreign.example'}})
+        self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),2)
+        self.assertTrue(journal.exists()); self.assertEqual(len(self.cf.calls),1)
+
+    def test_post_confirmation_change_is_not_overwritten(self):
+        m=self.register_fixture()
+        def confirm(prompt):
+            self.cf.records_db['record-1']['content']='9.9.9.9'
+            return 'UPDATE'
+        with patch('builtins.input',side_effect=confirm):
+            self.assertEqual(self.run_cli('update','--public-ip','1.1.1.1','--token-file',str(self.token)),2)
+        self.assertEqual(self.cf.records_db['record-1']['content'],'9.9.9.9')
+        self.assertEqual(len(self.cf.calls),1)
+
+    def test_create_response_mismatch_retains_known_id_without_adoption(self):
+        create=self.cf.create
+        def malformed(z,body):
+            result=create(z,body)
+            return {**result,'comment':'foreign'}
+        with patch.object(self.cf,'create',side_effect=malformed):
+            self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west',
+                '--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),2)
+        journal=self.state/'pending.json'
+        self.assertEqual(json.loads(journal.read_text())['record_id'],'record-1')
+        original=self.cf.records_db.pop('record-1')
+        self.cf.records_db['replacement']={**original,'id':'replacement'}
+        self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),2)
+        self.assertTrue(journal.exists()); self.assertFalse((self.state/'registration.json').exists())
+
+    def test_register_recovery_refuses_unrelated_local_manifest(self):
+        m=self.register_fixture()
+        plan={k:m[k] for k in ('provider','region','region_raw','instance_id','namespace','record_name','content','proxied','zone_name','registration_id')}
+        body={k:v for k,v in self.cf.records_db['record-1'].items() if k!='id'}
+        journal=self.journal({'action':'register','plan':plan,'body':body,'zone_id':m['zone_id'],
+            'owner_marker':m['owner_marker'],'record_id':m['record_id'],'created_at':m['created_at']})
+        manifest=self.state/'registration.json'
+        mod.atomic_json(manifest,{**m,'content':'1.1.1.1'})
+        before=manifest.read_bytes()
+        self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),2)
+        self.assertEqual(manifest.read_bytes(),before); self.assertTrue(journal.exists())
+
+    def test_update_unregister_dry_runs_leave_existing_state_untouched(self):
+        self.register_fixture()
+        (self.state/'operation.lock').unlink()
+        before={p.name:p.read_bytes() for p in self.state.iterdir()}
+        for args in [('update','--public-ip','1.1.1.1'),('unregister',)]:
+            self.assertEqual(self.run_cli(*args,'--token-file',str(self.token),'--dry-run'),0)
+            self.assertEqual(before,{p.name:p.read_bytes() for p in self.state.iterdir()})
+        self.assertEqual(len(self.cf.calls),1)
+
+    def test_recover_no_pending_does_not_create_directory(self):
+        self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),0)
+        self.assertFalse(self.state.exists()); self.assertEqual(self.cf.calls,[])
+
+    def test_registration_recovery_refuses_foreign_record_without_known_id(self):
+        m=self.register_fixture()
+        plan={k:m[k] for k in ('provider','region','region_raw','instance_id','namespace','record_name','content','proxied','zone_name','registration_id')}
+        body={k:v for k,v in self.cf.records_db['record-1'].items() if k!='id'}
+        journal=self.journal({'action':'register','plan':plan,'body':body,'zone_id':m['zone_id'],
+                             'owner_marker':m['owner_marker'],'created_at':m['created_at']})
+        (self.state/'registration.json').unlink()
+        self.cf.records_db['record-1']['comment']='foreign'
+        self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),2)
+        self.assertTrue(journal.exists()); self.assertFalse((self.state/'registration.json').exists())
+        self.assertEqual(len(self.cf.calls),1)
+
+    def test_update_response_wrong_id_retains_journal(self):
+        self.register_fixture()
+        update=self.cf.update
+        with patch('builtins.input',return_value='UPDATE'), patch.object(self.cf,'update',side_effect=lambda z,i,b:{**update(z,i,b),'id':'foreign'}):
+            self.assertEqual(self.run_cli('update','--public-ip','1.1.1.1','--token-file',str(self.token)),2)
+        self.assertTrue((self.state/'pending.json').exists())
+        self.assertEqual(json.loads((self.state/'registration.json').read_text())['content'],'8.8.8.8')
+
+    def test_registration_rollback_journal_rejects_mismatched_id(self):
+        m=self.register_fixture()
+        body={k:v for k,v in self.cf.records_db['record-1'].items() if k!='id'}
+        plan={k:m[k] for k in ('provider','region','region_raw','instance_id','namespace','record_name','content','proxied','zone_name','registration_id')}
+        journal=self.journal({'action':'register_rollback','plan':plan,'body':body,'zone_id':m['zone_id'],
+            'owner_marker':m['owner_marker'],'created_at':m['created_at'],'record_id':'other-record'})
+        (self.state/'registration.json').unlink()
+        self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),2)
+        self.assertTrue(journal.exists()); self.assertEqual(len(self.cf.calls),1)
+
+    def test_commit_then_recover_is_idempotent(self):
+        m=self.register_fixture()
+        updated={**m,'content':'1.1.1.1','updated_at':123}
+        mod.atomic_json(self.state/'registration.json',updated)
+        self.cf.records_db['record-1']['content']='1.1.1.1'
+        journal=self.journal({'action':'update','manifest':m,'desired_content':'1.1.1.1','updated_at':123})
+        before=(self.state/'registration.json').stat().st_mtime_ns
+        self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),0)
+        self.assertEqual((self.state/'registration.json').stat().st_mtime_ns,before)
+        self.assertFalse(journal.exists()); self.assertEqual(len(self.cf.calls),1)
+
+    def test_legacy_manifest_without_owner_marker_fails_closed(self):
+        m=self.register_fixture(); del m['owner_marker']
+        mod.atomic_json(self.state/'registration.json',m)
+        self.assertEqual(self.run_cli('unregister','--confirm','--token-file',str(self.token)),2)
+        self.assertEqual(len(self.cf.calls),1)
+
     def test_oci_region_prefers_canonical_region(self):
         class Response:
             def __enter__(self): return self

@@ -24,3 +24,7 @@ Git working tree: local changes present; this report records artifact integrity 
 ## Release disposition
 
 Artifact integrity checks: PASS. Runtime/production verification remains bounded by the separate test reports. Human review and explicit approval are required before committing or publishing.
+
+## CD3.3.8 source integration
+
+See [CD3.3.8 verification](CD3.3.8-VERIFICATION.md) for exact archive identity, native fixture results and outstanding live acceptance. Historical checks above apply only to their documented releases.

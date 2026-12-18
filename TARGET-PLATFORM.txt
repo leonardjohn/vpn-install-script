@@ -1,1 +1,1 @@
-Target: Oracle Linux 9 ARM64 (aarch64); universal installer also supports Debian 12 amd64.
+Debian 12 amd64 and Oracle Linux 9 ARM64. CD3.3.8 candidate. Native fixture regression passed on both; fresh-install acceptance of CD3.3.8 remains outstanding.

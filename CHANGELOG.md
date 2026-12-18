@@ -1,3 +1,87 @@
+# 0.1.0-pre10-phase-cd3.3.8 — 2026-12-18
+
+- Oracle ARM64: verify both engine executables are regular, non-symlink, single-link, root-owned 0755 files before using or relabeling them. On enabled SELinux, require the policy default executable type bin_t for both paths and verify the current context. Use targeted restorecon only if needed, read back the type, and fail closed on unexpected policy or correction failure. No custom policy, chmod, chcon, setenforce, or binary byte changes.
+- Apply that correction to the fresh installer (including already-present pinned versions) and standalone pinned-binary placement before service use. Dependency list explicitly includes libselinux-utils. A successful correction of pre-existing engine labels is retained if a later installation stage rolls back; it restores the policy default. Newly placed binaries still use the standalone installer's owned-file rollback on placement failure.
+- Replace instantaneous engine active-state acceptance with four snapshots over 15 seconds of the three running daemons. Require valid MainPID and activation identity, successful execution, unchanged identity and restart counts, zero automatic engine startup restarts, and all configured transport/port listeners with the expected owning process. For local fallback, also require the configured loopback listener. Verify the renewal timer becomes active. Fail into the existing installer rollback on a failed gate.
+- Retain the four deployed management component bytes and all pins. Advance management release identity to CD3.3.8. Accept the exact CD3.3.7 predecessor component ledger while preserving the original recorded deployment version.
+- Add 13 selected regression cases covering label restoration, metadata/default-policy rejection, failure propagation, service stability, listener checks, installer ordering and predecessor identity.
+- Record CD3.3.7 live Oracle acceptance and the manually repaired startup incident separately from the new candidate.
+
+# 0.1.0-pre10-phase-cd3.3.7 — 2026-12-17
+
+- Handle the Oracle TCP unreserved_port_t 1024–32767 overlap without hiding exact or service-specific conflicts. Preserve existing HTTP labels. Fail closed on malformed output and policy command failures. Check successful additions by rereading policy.
+- Validate the selected local fallback label before ACME. Oracle interactive domain installs propose 127.0.0.1:9000 and keep FALLBACK_PORT synchronized. Explicit config files retain their values. Debian retains its 9443 default.
+- Add an explicit Oracle-only retry for a previously staged, active and disabled Nginx package with verified baseline, RPM config digest, empty include directories and no unit drop-ins. Default behavior still refuses active Nginx.
+- Capture state and arm rollback before the retry stop. Check TCP 80 after stopping. On an early stop/check failure, restore Nginx without cleaning up unrelated files or services.
+- Fix SELinux test shim newlines and failure propagation. Add 16 selected regression cases and a read-only port snapshot checker.
+- Preserve the four CD3.3.6 management helpers byte-for-byte. Advance the component version, pin the exact CD3.3.6 predecessor payload and preserve the recorded deployment version.
+
+# 0.1.0-pre10-phase-cd3.3.6 — 2026-12-17
+
+- Correct the DNS permission regression fixture to explicitly chmod its
+  temporary directory to 0755 before testing rejection; assert the
+  insecure-mode precondition. Retain the native runner's umask 077.
+- Preserve the exact CD3.3.5 deployed helper bytes and all production DNS,
+  certificate, networking, platform, firewall and service safeguards.
+- Advance installer/upgrader release metadata to CD3.3.6; retain original
+  deployment version, and allow only the exact CD3.3.5 predecessor hashes.
+- Add successful predecessor transition and wrong-release-payload rejection
+  regression cases.
+- Preserve evidence of the 169-test Oracle native pass on corrected CD3.3.5.
+  The CD3.3.6 package requires its own final native regression; no live
+  production deployment or Git changes were made.
+
+# 0.1.0-pre10-phase-cd3.3.5 — 2026-12-17
+
+- Separate explicit DNS journal recovery from dry-run and ordinary commands.
+- Reject pending transactions before any ordinary local mutation.
+- Validate full DNS record identity and expected content; recheck after
+  confirmation; persist known create ID; detect known-ID rename/conflict.
+- Validate complete recovery intent, original/committed manifest, rollback
+  fields, and API responses. Retain journals for ambiguous states.
+- Reject unsafe existing state directories without modifying permissions;
+  add parent-directory fsync and duplicate-key JSON rejection.
+- Correct management release ID and exact predecessor compatibility;
+  installed CD3/current hashes must match metadata; block older pending upgrades.
+- Preserve deployment version, pinned binaries, platform adapter, SELinux,
+  Nginx rollback, certificates, credentials, profiles and firewall.
+- Refresh architecture diagram and docs. Exclude incomplete .git, generated
+  bytecode, and stale source manifests; normalize entrypoint executable modes.
+- 169 selected Python tests and three shell suites passed. Full QR gate and
+  native/live acceptance remain pending.
+# 0.1.0-pre10-phase-cd3.3.4 (2026-12-17)
+
+- Add durable DNS transaction journal and recovery for interrupted register/update/unregister and rollback operations.
+- Harden DNS manifest, journal and state-directory validation against symlinks, hard links and unsafe file types.
+- Update multi-VPS DNS architecture documentation and diagram.
+- Preserve deployment baseline 0.1.0-pre9.3 and prior platform/security safeguards.
+
+# 0.1.0-pre10-phase-cd3.3.3 (2026-12-17)
+
+- Capture the original Nginx unit load, enabled and active state before package operations.
+- Install the rollback handler before package changes and restore the exact original Nginx active/enabled combination after failed installation.
+- Handle a previously absent Nginx unit and reject unsupported unit states before mutation.
+- Add regression coverage for all four active/inactive × enabled/disabled combinations and absent-unit rollback.
+- Preserve CD3.3.2 component identity correction, deployment version 0.1.0-pre9.3, Oracle ARM64, DNS, SELinux, firewall and pinned binary safeguards.
+
+# 0.1.0-pre10-phase-cd3.3.2 (2026-12-17)
+
+- Corrected fresh-install and management-upgrader component version identity.
+- Preserved deployment version 0.1.0-pre9.3.
+- Added regression coverage.
+
+# Changelog
+
+# 0.1.0-pre10-phase-cd3.2 (2026-12-16)
+
+- Fix configuration validation for Oracle instance hostnames nested multiple labels below the Cloudflare zone (for example, `reality.or-INSTANCE.us-phoenix-1.oracle.btphost.com`).
+- Use a DNS-label boundary check: accept the configured zone apex or a true subdomain; reject lookalike suffixes such as `example.com.evil`.
+- Apply the same nested-zone rule to SERVER_ADDRESS, TLS_CERT_HOST, SUBSCRIPTION_HOST and local-target REALITY_SNI validation.
+- Keep `BASE_DOMAIN=btphost.com` as the Cloudflare zone; retain the per-instance namespace wildcard certificate flow.
+- Add a regression test that registers/configures a nested Oracle namespace, validates the resulting server configuration, and rejects a deceptive unrelated suffix.
+- Source commit: `7c37a8796cd3e365222d2fa2f51a6456dd2e9426`.
+- Development candidate only. Native Oracle fresh installation and live certificate/client verification remain pending.
+
 # Changelog
 
 # v0.1.0-pre10 Phase CD3 multi-platform fresh-install candidate (2026-12-16)
@@ -187,3 +271,17 @@ Optional `TCP_CONGESTION_CONTROL=auto|bbr|cubic` (default auto, no changes). Exp
 - The installer applies hostnames from the verified registration manifest (`reality`, `web`, and `sub`) before continuing.
 - Non-interactive `--config` installs, IPv4 deployments and the established RackNerd preset do not invoke the onboarding flow.
 - DNS registration remains a separately managed resource and is not automatically deleted by installer rollback.
+
+## CD3.2 packaging correction
+
+- Corrected release ZIP generation to preserve Unix executable permissions (0755 for executable files, 0644 for ordinary files).
+- Verified the extracted `scripts/vpn-dns` wrapper executes through a symbolic link.
+- Re-ran installer integration regression: 13/13 passed.
+
+
+## CD3.3.1 — Oracle installer corrective update
+
+- Validate retained Xray and sing-box binaries using approved absolute paths, paired presence, executable regular-file checks, and ELF64 architecture validation; do not rely on sudo secure_path containing `/usr/local/bin`.
+- Configure the subscription listener SELinux TCP port as `http_port_t` when required, preserve matching pre-existing mappings, and fail closed on conflicts.
+- Propagate SELinux port and file-context setup failures so installation cannot continue after a failed security policy operation.
+- Native Oracle Linux 9.8 ARM64 fresh-install verification remains pending.
