@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse, base64, fcntl, hashlib, json, os, platform, shlex, signal, stat, sys, tempfile
 from pathlib import Path
 
-RELEASE = "0.1.0-pre10-phase-cd3"
+RELEASE = "0.1.0-pre10-phase-cd3.3.8"
 BASELINE = "0.1.0-pre9.3"
 SUPPORTED_BASELINES = {"0.1.0-pre9", "0.1.0-pre9.3"}
 FILES = {"certificates.py": 0o600, "vpn_dns.py": 0o600, "vpn-dns": 0o700, "vpnctl-info.py": 0o600}
@@ -17,7 +17,7 @@ SOURCE_MODES = {"certificates.py": {0o600, 0o644}, "vpn_dns.py": {0o600, 0o644},
 LINK = Path("usr/local/bin/vpn-dns")
 LINK_TARGET = "/etc/vpn-deploy/scripts/vpn-dns"
 MAX_FILE = 2 * 1024 * 1024
-EXPECTED_PAYLOAD_HASHES = {'certificates.py': '1ad190e8fad4de2483a352c5da25218e60c12ec7f9705258f696cc83dfe38333', 'vpn_dns.py': '2d0cf11e4f75135ecd8ef32c688d138d1a5f7fd763ec9d785ca885f9568fd071', 'vpn-dns': 'aec806111aea9ffd69af21a1e08618e50806edd24c1c773f25f3ea8cfc904780', 'vpnctl-info.py': '8f033092c72a44eb3c4d2eb3e5cec3e8b70747bc08f6f1a297b5959220506de6'}
+EXPECTED_PAYLOAD_HASHES = {'certificates.py': '1ad190e8fad4de2483a352c5da25218e60c12ec7f9705258f696cc83dfe38333', 'vpn_dns.py': '479f3210a6dc60c83d119821419253fb45b85328d5928324b447917da07e4ce6', 'vpn-dns': 'aec806111aea9ffd69af21a1e08618e50806edd24c1c773f25f3ea8cfc904780', 'vpnctl-info.py': '8f033092c72a44eb3c4d2eb3e5cec3e8b70747bc08f6f1a297b5959220506de6'}
 PREVIOUS_RELEASE = "0.1.0-pre10-phase-cd2"
 PREVIOUS_RELEASE_21 = "0.1.0-pre10-phase-cd2.1"
 PREVIOUS_RELEASE_22 = "0.1.0-pre10-phase-cd2.2"
@@ -46,10 +46,33 @@ PREVIOUS_COMPONENT_HASH_SETS = (
         'vpnctl-info.py': '8f033092c72a44eb3c4d2eb3e5cec3e8b70747bc08f6f1a297b5959220506de6',
     }, 'vpn-dns': 'aec806111aea9ffd69af21a1e08618e50806edd24c1c773f25f3ea8cfc904780'},
 )
+# CD3 through CD3.3.3 carried the same four management payloads.
+# CD3.3.4 changed the DNS module only. Match each release to its exact set.
+CD3_COMPONENT_HASHES = {**EXPECTED_PAYLOAD_HASHES,
+    'vpn_dns.py': '2d0cf11e4f75135ecd8ef32c688d138d1a5f7fd763ec9d785ca885f9568fd071'}
+CD334_COMPONENT_HASHES = {**CD3_COMPONENT_HASHES,
+    'vpn_dns.py': 'a4b96c0f7c1326ab6337b0be7c0598bd0613a2359d0811d3c29127462ea0b2fe'}
+# CD3.3.5 exact published payload; CD3.3.6 retains these bytes.
+CD335_COMPONENT_HASHES = {
+    'certificates.py': '1ad190e8fad4de2483a352c5da25218e60c12ec7f9705258f696cc83dfe38333',
+    'vpn_dns.py': '479f3210a6dc60c83d119821419253fb45b85328d5928324b447917da07e4ce6',
+    'vpn-dns': 'aec806111aea9ffd69af21a1e08618e50806edd24c1c773f25f3ea8cfc904780',
+    'vpnctl-info.py': '8f033092c72a44eb3c4d2eb3e5cec3e8b70747bc08f6f1a297b5959220506de6',
+}
+CD3_PREDECESSORS = {
+    '0.1.0-pre10-phase-cd3.3.7': (CD335_COMPONENT_HASHES,),
+    '0.1.0-pre10-phase-cd3.3.6': (CD335_COMPONENT_HASHES,),
+    '0.1.0-pre10-phase-cd3.3.5': (CD335_COMPONENT_HASHES,),
+    '0.1.0-pre10-phase-cd3': (CD3_COMPONENT_HASHES,),
+    '0.1.0-pre10-phase-cd3.3.2': (CD3_COMPONENT_HASHES,),
+    '0.1.0-pre10-phase-cd3.3.3': (CD3_COMPONENT_HASHES,),
+    '0.1.0-pre10-phase-cd3.3.4': (CD334_COMPONENT_HASHES,),
+}
 PREVIOUS_COMPONENT_HASH_SETS_BY_RELEASE = {
     PREVIOUS_RELEASE: PREVIOUS_COMPONENT_HASH_SETS[:2],
     PREVIOUS_RELEASE_21: PREVIOUS_COMPONENT_HASH_SETS[1:3],
     PREVIOUS_RELEASE_22: PREVIOUS_COMPONENT_HASH_SETS[3:],
+    **CD3_PREDECESSORS,
 }
 SUPPORTED_INFO_BASELINES = {
     'acccc3c8826f48638dcda69685e26ada63efcf496ca1144e7ea813de5468561d': {'0.1.0-pre9.3'},
@@ -183,6 +206,12 @@ class Transaction:
             )
             if not (current_component or previous_component):
                 raise UpgradeError('conflict: existing management component metadata belongs to another release or state')
+            # CD3 transitions require actual installed bytes to match metadata,
+            # except while recovering this release's own validated journal.
+            if (current_component or previous_version in CD3_PREDECESSORS) and not os.path.lexists(self.pending):
+                installed_hashes={n:sha(read_regular(self.paths[n],FILES[n])[0]) for n in FILES}
+                if installed_hashes != component['components']:
+                    raise UpgradeError('conflict: installed management component bytes do not match metadata')
         # Basic cross-file guard: certificate helper must use the DNS registration manifest,
         # wrapper must invoke the adjacent module, and DNS helper must be Python source.
         installed_info,_=read_regular(self.scripts/'vpnctl-info.py',0o600)
@@ -259,7 +288,14 @@ class Transaction:
         print('Recovered interrupted pre10 upgrade by restoring original management files.')
         return True
 
+    def reject_other_pending(self):
+        if os.path.lexists(self.txdir):
+            check_dir(self.txdir,mode_mask=0o077)
+            if any(p != self.pending for p in self.txdir.glob('*.pending.json')):
+                raise UpgradeError('another release has a pending upgrade transaction; recover it with its original release first')
+
     def run(self):
+        self.reject_other_pending()
         state,payload=self.preflight()
         self.txdir.mkdir(mode=0o700,exist_ok=True)
         check_dir(self.txdir,mode_mask=0o077)
@@ -270,6 +306,7 @@ class Transaction:
             if not stat.S_ISREG(st.st_mode) or st.st_uid!=0 or stat.S_IMODE(st.st_mode)!=0o600:
                 raise UpgradeError('unsafe upgrade lock')
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            self.reject_other_pending()
             self.recover(payload)
             state,payload=self.preflight()
             desired={'version':RELEASE,'deployment_version':self.baseline,

@@ -95,10 +95,15 @@ def collect(root, destination):
         config['TLS_CERT_HOST'] = ask('Optional DNS identity for VPN TLS (Enter to use IPv4)')
         print('Clients must trust the generated IPv4 private CA.', file=sys.stderr)
     config['REALITY_SNI'] = ask('REALITY SNI hostname', config['REALITY_SNI'])
+    if mode == 'domain' and Path('/etc/oracle-release').is_file():
+        config['REALITY_TARGET'] = '127.0.0.1:9000'
+        config['FALLBACK_PORT'] = '9000'
     default_target = (config['REALITY_TARGET'] if mode == 'domain'
                       else config['REALITY_SNI'] + ':443')
     config['REALITY_TARGET'] = ask('REALITY target hostname:port or configured local fallback',
                                    default_target)
+    if mode == 'domain' and config['REALITY_TARGET'].startswith('127.0.0.1:'):
+        config['FALLBACK_PORT'] = config['REALITY_TARGET'].split(':', 1)[1]
     config['TCP_CONGESTION_CONTROL'] = ask('TCP congestion control (default/auto/bbr/cubic)', 'default')
     with destination.open('x') as file:
         file.write(''.join(f'{key}={value}\n' for key, value in config.items()))

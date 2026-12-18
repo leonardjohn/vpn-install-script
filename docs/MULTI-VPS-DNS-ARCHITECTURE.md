@@ -2,13 +2,13 @@
 
 **Status:** Architecture decision / implementation specification (pre10 workstream).
 **Scope:** Provider-neutral DNS naming and Cloudflare DNS automation for multiple VPN VPS instances.
-**Current implementation status (pre10 Phase C/D2):** `scripts/vpn-dns` and `scripts/vpn_dns.py` provide opt-in Cloudflare wildcard A-record registration, update, status, verify and unregister; OCI IMDSv2 canonical-region discovery; a root-only local manifest; ownership checks; dry-run; locking; and two-resolver propagation checks. Certificate automation integrates per-instance wildcard ACME DNS-01 when a valid registration manifest exists; the configuration integration supplies per-instance endpoint and subscription hostnames to protocol rendering. Registration remains opt-in, and ordinary upgrades do not register or migrate existing deployments. Live Cloudflare DNS mutation, public DNS propagation, and public ACME issuance/renewal have not been verified in production. These commands are available only in a pre10 build containing these files; they are not present in pre9.3 or Oracle qrfix3 packages.
+**Current implementation status (CD3.3.8 candidate):** `scripts/vpn-dns` and `scripts/vpn_dns.py` provide opt-in wildcard A-record registration, update, status, verify, unregister and explicit journal recovery; OCI IMDSv2 canonical-region discovery; root-only local state; ownership checks; read-only dry runs; locking; and two-resolver DNS checks. Certificate automation integrates per-instance wildcard ACME DNS-01 when a valid registration manifest exists; the configuration integration supplies per-instance endpoint and subscription hostnames to protocol rendering. Ordinary upgrades do not register or migrate existing deployments. Native fixture regression passed on Oracle Linux 9.8 ARM64 and Debian 12 amd64. A CD3.3.7 Oracle deployment passed live acceptance after manual SELinux executable-label correction; CD3.3.8 native fresh installation and actual scheduled certificate renewal remain unverified. See [CD3.3.8 verification](CD3.3.8-VERIFICATION.md). These commands require a pre10 build containing the DNS manager; they are not present in pre9.3 or Oracle qrfix3 packages.
 
 
 
 ![Multi-VPS DNS onboarding architecture](images/multi-vps-dns-onboarding.png)
 
-**Figure 1 — Multi-VPS DNS onboarding architecture.** This is a conceptual workflow illustration. Provider/region labels and short wildcard examples in the graphic are schematic placeholders, not authoritative DNS records or proof that those instances have been registered. The actual namespace is generated/validated per instance using the naming rules below. The existing RackNerd deployment continues to use `reality-rn.btphost.com`; its automated DNS registration remains intentionally inactive.
+**Figure 1 — Multi-VPS DNS onboarding architecture.** This is a conceptual workflow illustration of the CD3.3.5 DNS changes; see the [Oracle guide](ORACLE-LINUX-9-ARM64.md) for later runtime safeguards. Provider/region labels and short wildcard examples in the graphic are schematic placeholders, not authoritative DNS records or proof that those instances have been registered. The actual namespace is generated/validated per instance using the naming rules below. The existing RackNerd deployment continues to use `reality-rn.btphost.com`; its automated DNS registration remains intentionally inactive.
 
 ## 1. Goals
 
@@ -170,10 +170,11 @@ sudo vpn-dns register --provider auto --region auto --domain btphost.com --token
 sudo vpn-dns status
 sudo vpn-dns update --token-file /root/.secrets/cloudflare/dns.env
 sudo vpn-dns verify
+sudo vpn-dns recover --token-file /root/.secrets/cloudflare/dns.env
 sudo vpn-dns unregister --token-file /root/.secrets/cloudflare/dns.env --confirm
 ```
 
-`register` detects or requests provider/region, generates an opaque stable instance ID, shows the complete proposed namespace and record target, requires confirmation, then creates and verifies the wildcard record. `status` is read-only. `update` changes only the exact owned record after conflict checks and confirmation/policy validation. `verify` performs DNS and certificate identity checks without mutation. `unregister` requires explicit confirmation and removes only the exact record whose ID and ownership metadata match the local manifest; it must not delete the certificate automatically unless a separate explicit cleanup option is provided.
+`register` detects or requests provider/region, generates an opaque stable instance ID, shows the complete proposed namespace and record target, requires confirmation, then creates and verifies the wildcard record. `status` is read-only. `update` changes only the exact owned record after conflict checks and confirmation/policy validation. `verify` performs DNS checks without mutation; certificate validation is separate. `unregister` requires explicit confirmation and removes only the exact record whose ID and ownership metadata match the local manifest; it must not delete the certificate automatically unless a separate explicit cleanup option is provided. `recover` reconciles a root-owned pending transaction journal after interruption; it never adopts a record or acts on a mismatched ownership marker.
 
 The installation workflow should call registration before ACME issuance and before rendering client subscription profiles. If registration is skipped, domain mode may proceed only with a complete manually supplied hostname/certificate configuration; it must not fabricate DNS success.
 
@@ -387,3 +388,123 @@ Corrected-source targeted tests in the isolated Debian 13 x86_64 build environme
 The onboarding graphic was refreshed to show the fixed Cloudflare API origin, redirect refusal, descriptor-validated token file, per-instance manifest, DNS resolver verification and opt-in controls. Registration remains opt-in. No CD2.2 production upgrade was performed in this work. The previously recorded RackNerd production state remains historical evidence for the earlier Phase C/D2 deployment and wrapper hotfix; do not infer that CD2.2 has been installed there.
 
 Native Debian 12 host execution, native Oracle Linux 9 ARM64 live upgrade, live Cloudflare mutation, public DNS propagation, public ACME issuance/renewal, external client traffic and production migration remain unverified.
+
+
+## CD3.3 Oracle Linux 9 ARM64 fresh-install runtime gate — 2026-12-16
+
+The Oracle fresh-install path now includes two platform-specific checks before Nginx is started. First, retained Xray and sing-box binaries are located only through their approved absolute paths (`/usr/local/bin/xray` and `/usr/local/bin/sing-box`), not through the invoking user's or sudo's PATH. The pair must be complete, regular, executable ELF64 files for the detected architecture and must report the pinned versions. This handles Oracle's default sudo `secure_path`, which may omit `/usr/local/bin`, without relaxing partial-install or architecture checks.
+
+Second, when SELinux is enabled, the installer labels the configured HTTPS subscription TCP port (8448 by default) as `http_port_t` so Nginx's `httpd_t` domain can bind it while SELinux remains Enforcing. An existing matching port label is retained; an unexpected conflicting label stops installation. Rollback removes this SELinux port mapping only if the current installation transaction added it. Existing file-context rules retain the same ownership-aware rollback behavior. No firewalld, nftables, OCI security-list, SSH, DNS, certificate or VPN topology behavior is changed by this correction.
+
+The operator's Oracle Linux 9.8 ARM64 diagnostics directly demonstrated both defects and confirmed that both pinned binaries were present. The operator manually added `8448/tcp -> http_port_t`; CD3.3 must detect and preserve this pre-existing mapping. Automated fixture coverage passes, but a native fresh-install retry and live Nginx/ACME/client acceptance remain pending.
+
+
+## 17. CD3.3.4 crash-recovery and manifest hardening
+
+The CD3.3.4 candidate adds a durable transaction journal at
+`/etc/vpn-dns/pending.json` (same root-only directory, mode 0600). Before a
+Cloudflare mutation, the toolkit atomically writes and fsyncs the intended
+operation. It commits the registration manifest only after the remote state
+has been reconciled and required DNS propagation checks have passed. The
+journal is removed only after the corresponding local and remote state is
+committed and the containing directory has been fsynced.
+
+The recovery command is explicit:
+
+```bash
+sudo vpn-dns recover --token-file /root/.secrets/cloudflare/dns.env
+```
+
+Recovery handles interrupted register, registration rollback, update,
+update rollback and unregister operations. It queries the exact record name
+and validates the toolkit ownership marker, Cloudflare record ID, DNS-only
+proxy state and expected content before any destructive action. If remote
+state is missing, ambiguous, or changed by another actor, recovery fails
+closed and retains the journal for review. An interrupted registration can
+be completed only when the unique marker-bearing record matches the durable
+intent; otherwise no foreign record is adopted or deleted.
+
+Registration, update and unregister now write their transaction intent
+before calling Cloudflare. This closes the process-crash windows between a
+successful API mutation and local manifest persistence. Failed DNS
+propagation retains the prior immediate rollback behavior; if rollback is
+interrupted, the journal records the exact owned resource and permits a
+subsequent safe retry. Certificate files are never removed by DNS recovery.
+
+The manifest and transaction journal are opened with `O_NOFOLLOW` and
+validated using `fstat` on the opened descriptor. They must be root-owned,
+regular files, private (no group/world permissions), and have exactly one
+hard link; reads are bounded. The state directory must be a root-owned,
+non-symlink directory and is held to mode 0700. These checks reduce symlink,
+hard-link, FIFO and path-substitution risks.
+
+CD3.3.4 fixture tests cover interruption after remote create/delete/update,
+registration rollback recovery, repeated recovery, owner-marker conflicts,
+manifest/journal symlink and hard-link rejection, and state-directory
+symlink rejection. These are isolated tests, not live Cloudflare or native
+Oracle service tests. No DNS mutation or production deployment is implied.
+
+
+## 18. CD3.3.5 corrective transaction boundary
+
+The CD3.3.4 section above records historical intent; CD3.3.5 corrects its
+implementation. Dry-run commands never create the state directory, operation
+lock, backup or journal, and never invoke transaction recovery. They may
+perform read-only Cloudflare queries and public-IP discovery. If a pending
+journal exists, register, update, unregister, configure, status and verify
+stop with a pending-transaction diagnostic, including all dry-run variants.
+Only an explicit `vpn-dns recover --token-file ...` invocation authorizes
+reconciliation of an already recorded and authorized intent. A recovery may
+complete a remote deletion or rollback, so it is not a read-only command.
+Review the journal before using it. Recovery with no pending journal does
+not create a directory or lock.
+
+Normal register, update and unregister recheck remote and local identity after
+confirmation. Update/unregister require exact record ID, name, A type, owner
+marker, DNS-only proxy flag and original IPv4. A known ID is persisted as
+soon as a create response provides it; subsequent recovery never substitutes
+another ID. If the response was lost, a unique exact-name, exact-content,
+marker-bearing record may reconcile the durable register intent. If no ID
+is known and no records exist at the intended name, explicit recovery clears
+the uncommitted intent. Foreign records, duplicate records, mismatched values,
+unexpected ID lookup responses and unrelated local manifests retain the
+journal. Known-ID absence is checked both by name and by ID (only a 404 from
+the ID lookup establishes absence); other lookup errors retain the journal.
+
+A register rollback requires the full durable intent and known ID. A legacy
+CD3.3.4 rollback journal without those fields must be reviewed manually rather
+than inferred. Update rollback validates the saved original record against
+the original manifest. Recovery accepts only the exact original or exact
+already-committed local manifest where appropriate; it never replaces an
+unrelated manifest. Existing state directories must be root-owned mode 0700
+and cannot be silently chmod'ed or traversed through symlinks. New directories
+are fsynced in the parent; private JSON files use atomic replacement and file
+and directory fsync. Malformed or duplicate-key JSON is rejected.
+
+The lock serializes toolkit writers on one host. Cloudflare does not provide
+a demonstrated compare-and-swap transaction here: another API client could
+still change a record between this client's last read and its write, and a
+lost create response plus an externally renamed record cannot be identified
+by an exact-name search. The toolkit does not claim distributed atomicity.
+Never run simultaneous external DNS changes during recovery. Recursive DNS
+verification observes two resolvers, not all clients.
+
+Legacy manifests lacking an owner marker are rejected; no automatic
+adoption or marker fabrication occurs. The previously reported Oracle
+manifest lacks that field, so inspect the actual Cloudflare record and its
+comment using a read-only procedure before any migration or fresh install.
+The certificate helper remains unchanged and is not the DNS ownership gate.
+
+See CD3.3.8-VERIFICATION.md for the exact test boundary. No live Cloudflare,
+ACME, service, or client test was performed for this release.
+
+## 19. CD3.3.6 fixture portability correction
+
+The previous architecture and DNS runtime implementation remain unchanged.
+The Oracle runner uses umask 077; the insecure-directory fixture now uses
+an explicit chmod only on its temporary test directory and asserts mode
+0755 before invoking the dry run. This makes the rejection test independent
+of the host umask. The corrected CD3.3.5 source passed native DNS and all
+selected Oracle fixture regressions. CD3.3.6 updates management version
+identity with exact predecessor hash support. No new live DNS or
+certificate evidence is implied. See CD3.3.8-VERIFICATION.md.

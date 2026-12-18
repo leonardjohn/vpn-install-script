@@ -6,14 +6,23 @@ source "$HERE/lib/common.sh"
 source "$HERE/lib/platform.sh"
 
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
-  echo 'Usage: sudo bash install.sh [--config /path/to/server.env]'
+  echo 'Usage: sudo bash install.sh [--config /path/to/server.env [--resume-oracle-nginx]]'
   exit 0
 fi
-if (( $# != 0 )); then
+resume_nginx=0
+if [[ $# == 3 && $1 == --config && -f $2 && $3 == --resume-oracle-nginx ]]; then
+  resume_nginx=1
+elif (( $# != 0 )); then
   [[ $# == 2 && $1 == --config && -f $2 ]] || die 'Specify --config with an existing file.'
 fi
 need_root
 platform_detect || die 'Unsupported or incomplete host platform.'
+if (( resume_nginx )); then
+  [[ "$PLATFORM_FAMILY" == oracle ]] || die 'Nginx retry is Oracle-only.'
+  for cmd in python3 ss openssl nginx rpm cmp semanage getenforce; do
+    command -v "$cmd" >/dev/null || die "Missing prerequisite for a verified retry: $cmd"
+  done
+fi
 if ! command -v python3 >/dev/null 2>&1; then
   if [[ "$PLATFORM_FAMILY" == debian ]]; then
     export DEBIAN_FRONTEND=noninteractive
@@ -46,7 +55,9 @@ done
 [[ "$(systemctl show -p LoadState --value vpn-cert-renew.timer)" == not-found ]] ||
   die 'Existing renewal timer.'
 if command -v apache2 >/dev/null || command -v httpd >/dev/null; then die 'Existing Apache installation detected.'; fi
-if command -v nginx >/dev/null; then
+if (( resume_nginx )); then
+  platform_nginx_retry_check || die 'Refusing Nginx retry: vendor configuration, state or toolkit baseline mismatch.'
+elif command -v nginx >/dev/null; then
   platform_nginx_existing_is_clean ||
     die 'Existing Nginx installation detected outside the toolkit package baseline.'
 elif [[ -d /etc/nginx ]] && find /etc/nginx -mindepth 1 -print -quit 2>/dev/null | grep -q .; then
@@ -65,6 +76,14 @@ python3 "$HERE/scripts/validate-server-config.py" "$CONFIG"
 value() {
   PYTHONPATH="$HERE/scripts" python3 -c 'import sys; from config_reader import parse_env; print(parse_env(sys.argv[1]).get(sys.argv[2], ""))' "$CONFIG" "$1"
 }
+fallback_port=
+if [[ "$(value REALITY_TARGET)" == 127.0.0.1:* ]]; then fallback_port="$(value FALLBACK_PORT)"; fi
+# Check before DNS onboarding if policy tools are already present. Always
+# repeat after installing dependencies, before issuing any certificate.
+if command -v getenforce >/dev/null && command -v semanage >/dev/null; then
+  platform_selinux_ports_preflight "$(value SUBSCRIPTION_PORT)" "$fallback_port" ||
+    die 'Check the subscription and local fallback SELinux port labels.'
+fi
 # Optional first-install DNS onboarding. Never run for --config/non-interactive
 # deployments, IPv4 mode, or the established RackNerd preset. DNS registration
 # remains explicitly opt-in and the DNS manager requires the operator to type CREATE.
@@ -112,7 +131,7 @@ if [[ "$target" != 127.0.0.1:* ]]; then
   bash "$HERE/scripts/check-reality-target.sh" "$target" "$sni"
 fi
 
-port_free tcp 80
+if (( ! resume_nginx )); then port_free tcp 80; fi
 for name in REALITY XHTTP ANYTLS SS TROJAN VMESS SUBSCRIPTION; do
   port_free tcp "$(value "${name}_PORT")"
 done
@@ -120,13 +139,20 @@ for name in HY2 TUIC SS; do port_free udp "$(value "${name}_PORT")"; done
 if [[ "$target" == 127.0.0.1:* ]]; then port_free tcp "$(value FALLBACK_PORT)"; fi
 
 source "$HERE/locks/binaries.env"
+# The approved /usr/local/bin paths are checked directly below. Also refuse an
+# engine executable found elsewhere on sudo's PATH, without requiring the
+# approved directory itself to be present in secure_path.
+for engine in xray sing-box; do
+  resolved="$(type -P "$engine" 2>/dev/null || true)"
+  [[ -z "$resolved" || "$resolved" == "/usr/local/bin/$engine" ]] ||
+    die "Unexpected $engine executable on installer PATH: $resolved"
+done
 existing=0
-if [[ -e /usr/local/bin/xray || -e /usr/local/bin/sing-box ]] ||
-   command -v xray >/dev/null || command -v sing-box >/dev/null; then
-  [[ -x /usr/local/bin/xray && -x /usr/local/bin/sing-box &&
-     "$(command -v xray)" == /usr/local/bin/xray &&
-     "$(command -v sing-box)" == /usr/local/bin/sing-box ]] ||
-    die 'Both approved binaries must be installed under /usr/local/bin, or both must be absent.'
+binary_state="$(platform_binary_pair_state /usr/local/bin/xray /usr/local/bin/sing-box "$PLATFORM_ARCH")" ||
+  die 'Existing VPN engine binaries are incomplete, unsafe or built for another architecture.'
+if [[ "$binary_state" == present ]]; then
+  platform_oracle_binary_metadata /usr/local/bin/xray /usr/local/bin/sing-box ||
+    die 'Unsafe existing Oracle engine executable metadata.'
   xray_version="$(/usr/local/bin/xray version)"
   sing_version="$(/usr/local/bin/sing-box version)"
   [[ "$xray_version" == "Xray ${XRAY_TAG#v} "* &&
@@ -135,18 +161,25 @@ if [[ -e /usr/local/bin/xray || -e /usr/local/bin/sing-box ]] ||
   existing=1
 fi
 
-# Install platform dependencies before creating managed state. Package installation may
-# start the distribution's default Nginx service; it is stopped before toolkit config.
-platform_install_packages
-if (( ! existing )); then bash "$HERE/scripts/install-pinned-binaries.sh"; fi
-platform_install_nginx
-systemctl disable --now nginx
-platform_nginx_baseline_write
+# Record Nginx's original state before package operations can start or alter it.
+platform_nginx_capture_service_state || die 'Cannot safely capture the original Nginx service state.'
 
+if (( resume_nginx )); then
+  [[ "$NGINX_BASELINE_ACTIVE_STATE" == active && "$NGINX_BASELINE_ENABLED_STATE" == disabled ]] ||
+    die 'Nginx state changed while preparing retry.'
+  platform_nginx_retry_check || die 'Nginx retry baseline changed.'
+fi
+
+retry_stop_pending=0
 rollback() {
   rc=$?
   trap - EXIT
   set +e
+  if (( rc != 0 && retry_stop_pending )); then
+    platform_nginx_restore_service_state || echo 'CRITICAL: Nginx retry restoration failed.' >&2
+    rm -rf -- "$tmp"
+    exit "$rc"
+  fi
   if (( rc != 0 )); then
     echo 'Removing toolkit units, configuration and certificate state from this failed installation.' >&2
     systemctl disable --now vpn-cert-renew.timer
@@ -168,6 +201,9 @@ rollback() {
     fi
     rm -rf "$STATE" "$TLS"
     systemctl daemon-reload
+    if ! platform_nginx_restore_service_state; then
+      echo 'CRITICAL: Nginx did not return to its original service state; inspect systemctl status nginx.' >&2
+    fi
     echo 'OS packages, service accounts and verified binaries are retained.' >&2
   fi
   rm -rf "$tmp"
@@ -176,6 +212,27 @@ rollback() {
 trap rollback EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+if (( resume_nginx )); then
+  retry_stop_pending=1
+  systemctl stop nginx.service
+  port_free tcp 80
+  platform_nginx_existing_is_clean || die 'Nginx baseline failed after stop.'
+  retry_stop_pending=0
+fi
+
+# Install platform dependencies before creating managed state. Package installation may
+# start the distribution's default Nginx service; it is stopped before toolkit config.
+platform_install_packages
+platform_selinux_ports_preflight "$(value SUBSCRIPTION_PORT)" "$fallback_port" ||
+  die 'SELinux port policy unavailable or incompatible with requested listeners.'
+if (( ! existing )); then bash "$HERE/scripts/install-pinned-binaries.sh"; fi
+platform_selinux_binary_labels /usr/local/bin/xray /usr/local/bin/sing-box ||
+  die 'Cannot verify the SELinux executable labels.'
+platform_install_nginx
+systemctl disable --now nginx
+platform_nginx_baseline_write
+
 getent group vpncert >/dev/null || groupadd --system vpncert
 NOLOGIN_SHELL=$(platform_nologin_shell)
 for service in xray sing-box; do
@@ -280,7 +337,7 @@ UNIT
 /usr/local/bin/xray run -test -config "$STATE/engine/xray/config.json"
 /usr/local/bin/sing-box check -c "$STATE/engine/sing-box/config.json"
 platform_nginx_save_default "$tmp/default-site"
-platform_selinux_apply
+platform_selinux_apply "$(value SUBSCRIPTION_PORT)" "$fallback_port"
 nginx -t
 systemctl daemon-reload
 python3 "$STATE/scripts/bbr.py" fresh "$network_mode"
@@ -289,7 +346,15 @@ if [[ "$target" == 127.0.0.1:* ]]; then
   bash "$HERE/scripts/check-reality-target.sh" "$target" "$sni"
 fi
 systemctl enable --now xray sing-box
-systemctl is-active --quiet xray && systemctl is-active --quiet sing-box || die 'VPN service failed to start.'
+platform_wait_services_stable nginx.service xray.service sing-box.service ||
+  die 'VPN service startup did not remain stable.'
+listeners=()
+for name in REALITY XHTTP TROJAN VMESS; do listeners+=("tcp/$(value "${name}_PORT")/xray"); done
+for name in ANYTLS SS; do listeners+=("tcp/$(value "${name}_PORT")/sing-box"); done
+for name in HY2 TUIC SS; do listeners+=("udp/$(value "${name}_PORT")/sing-box"); done
+listeners+=("tcp/$(value SUBSCRIPTION_PORT)/nginx")
+if [[ -n "$fallback_port" ]]; then listeners+=("tcp/$fallback_port/nginx/127.0.0.1:$fallback_port"); fi
+platform_verify_vpn_listeners "${listeners[@]}" || die 'VPN listener verification failed.'
 printf '{"version":"0.1.0-pre9.3","address_mode":"%s","tcp_congestion_control":"%s"}\n' "$mode" "$network_mode" >"$STATE/state.json"
 python3 - "$STATE" <<'PYTHON'
 import hashlib, json, os, sys
@@ -297,7 +362,7 @@ from pathlib import Path
 state=Path(sys.argv[1])
 names=("certificates.py", "vpn_dns.py", "vpn-dns", "vpnctl-info.py")
 components={name:hashlib.sha256((state/"scripts"/name).read_bytes()).hexdigest() for name in names}
-metadata={"version":"0.1.0-pre10-phase-cd3", "deployment_version":"0.1.0-pre9.3", "components":components}
+metadata={"version":"0.1.0-pre10-phase-cd3.3.8", "deployment_version":"0.1.0-pre9.3", "components":components}
 path=state/"component-state.json"
 fd=os.open(path, os.O_WRONLY|os.O_CREAT|os.O_EXCL, 0o600)
 with os.fdopen(fd,"w") as file:
@@ -305,6 +370,7 @@ with os.fdopen(fd,"w") as file:
 os.chmod(path,0o600)
 PYTHON
 systemctl enable --now vpn-cert-renew.timer
+systemctl is-active --quiet vpn-cert-renew.timer || die 'Renewal timer failed to start.'
 ln -s "$STATE/scripts/vpn-sub" "$SUB_COMMAND"
 ln -s "$STATE/scripts/vpnctl" "$CTL_COMMAND"
 ln -s "$STATE/scripts/vpn-dns" "$DNS_COMMAND"

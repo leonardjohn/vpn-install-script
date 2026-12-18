@@ -1,5 +1,7 @@
 # VPN Deployment Toolkit v0.1.0-pre10 — CD3 multi-platform candidate
 
+**CD3.3.8 validation candidate.** Native fixture regression passed on Oracle Linux 9.8 ARM64 (200/200) and Debian 12 amd64 (203/203). See [verification and limitations](docs/CD3.3.8-VERIFICATION.md) and [corrective changes](README-UPDATE.md). CD3.3.8 has not completed a native fresh-install acceptance test.
+
 ## Supported fresh-install platforms
 
 - **Debian 12 amd64** (`x86_64`) using APT and the `www-data` Nginx account.
@@ -31,7 +33,7 @@ On Oracle Linux, SELinux remains enabled. The installer adds narrow persistent f
 
 ## Existing deployment upgrade
 
-Take a provider snapshot or a verified off-host recovery archive before an upgrade. The CD3 management upgrader accepts the previously supported exact pre9, pre9.3, CD2, CD2.1 and CD2.2 component/hash baselines. It updates only the management helper payload and CLI link; it does not reinstall VPN engines, regenerate credentials, renew certificates, mutate DNS, change firewall/SSH/qdisc/MTU settings or restart services.
+Take a provider snapshot or a verified off-host recovery archive before an upgrade. The CD3.3.8 management upgrader preserves the supported pre9, pre9.3, CD2, CD2.1 and CD2.2 paths and adds release-specific CD3, CD3.3.2, CD3.3.3, CD3.3.4, CD3.3.5, CD3.3.6 and CD3.3.7 component/hash baselines. It updates only the management helper payload and CLI link; it does not reinstall VPN engines, regenerate credentials, renew certificates, mutate DNS, change firewall/SSH/qdisc/MTU settings or restart services.
 
 ```bash
 sudo bash upgrade.sh
@@ -40,6 +42,8 @@ sudo bash upgrade.sh
 Do not use the fresh installer to upgrade an existing VPS.
 
 ## DNS and certificates
+
+CD3.3.5 requires an explicit `sudo vpn-dns recover --token-file /root/.secrets/cloudflare/dns.env` to reconcile a pending DNS transaction. Recovery may mutate previously authorized DNS state; dry runs never recover or write local state. Conflicting record IDs, names, types, ownership, contents or local manifests fail closed. See `docs/MULTI-VPS-DNS-ARCHITECTURE.md` and `docs/CD3.3.8-VERIFICATION.md`. CD3.3.8 preserves the CD3.3.7 runtime safeguards, Oracle SELinux listener handling and the optional Nginx retry, and adds executable-label and sustained startup checks.
 
 DNS registration remains opt-in. Cloudflare API redirects are refused; token files are opened through a no-follow descriptor and must be root-owned mode 0600. TLS certificate chain and hostname verification remain mandatory. Oracle uses `/etc/pki/tls/certs/ca-bundle.crt`; Debian uses `/etc/ssl/certs/ca-certificates.crt`.
 
@@ -56,3 +60,8 @@ This runs isolated regression fixtures and shell checks only. It does not instal
 ## Verification status
 
 See `PLATFORM-SUPPORT.md`, `CD3-IMPLEMENTATION-REPORT.md`, `TEST-REPORT.md` and `BUILD-INFO.txt`. Fixture tests and static checks are not equivalent to native Oracle installation, SELinux runtime validation, public ACME issuance, live DNS propagation or external VPN client traffic. This is a candidate build, not production-certified.
+
+
+## CD3.2 nested Oracle namespace fix
+
+CD3.2 supports Oracle per-instance service hostnames nested at multiple levels beneath the Cloudflare zone. The Cloudflare zone remains `btphost.com`; the DNS validator now accepts true nested descendants and rejects deceptive suffixes. Original source base commit: `7c37a8796cd3e365222d2fa2f51a6456dd2e9426`.

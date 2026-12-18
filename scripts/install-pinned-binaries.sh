@@ -27,6 +27,8 @@ for bin in curl jq unzip tar sha256sum install file find grep awk; do
   }
 done
 
+platform_selinux_binary_tools || exit 1
+
 # Refuse to overwrite binaries anywhere in PATH, and explicitly protect the
 # intended destination even if /usr/local/bin is unexpectedly absent from PATH.
 for bin in xray sing-box; do
@@ -164,6 +166,8 @@ mv "$TMP/xray.install" /usr/local/bin/xray
 XRAY_PLACED=1
 mv "$TMP/sing-box.install" /usr/local/bin/sing-box
 SINGBOX_PLACED=1
+
+platform_selinux_binary_labels /usr/local/bin/xray /usr/local/bin/sing-box || exit 1
 
 printf '\n========== INSTALLED BINARY VERSIONS ==========\n'
 /usr/local/bin/xray version

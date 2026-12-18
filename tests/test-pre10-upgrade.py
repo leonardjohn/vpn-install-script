@@ -110,6 +110,102 @@ class UpgradeFixture(unittest.TestCase):
         self.assertEqual(component['version'], mod.RELEASE)
         self.assertEqual(component['deployment_version'], mod.BASELINE)
 
+    def install_cd3_predecessor(self, release, fixture):
+        hashes={}
+        for name,mode in mod.FILES.items():
+            src=(ROOT/'tests/fixtures/pre10-upgrade'/fixture if name=='vpn_dns.py' else ROOT/'scripts'/name)
+            data=src.read_bytes(); self.write(self.scripts/name,data,mode)
+            hashes[name]=mod.sha(data)
+        metadata={'version':release,'deployment_version':mod.BASELINE,'components':hashes}
+        self.write(self.state/'component-state.json',json.dumps(metadata).encode(),0o600)
+        return metadata
+
+    def test_cd333_exact_payload_upgrade(self):
+        release='0.1.0-pre10-phase-cd3.3.3'
+        m=self.install_cd3_predecessor(release,'vpn_dns.py.cd333.baseline')
+        self.assertEqual((m['components'],),mod.CD3_PREDECESSORS[release])
+        self.assertEqual(self.tx().run(),0)
+        self.assertEqual(json.loads((self.state/'component-state.json').read_text())['version'],mod.RELEASE)
+        self.assertEqual(json.loads((self.state/'state.json').read_text())['version'],mod.BASELINE)
+
+    def test_cd334_exact_payload_upgrade(self):
+        release='0.1.0-pre10-phase-cd3.3.4'
+        m=self.install_cd3_predecessor(release,'vpn_dns.py.cd334.baseline')
+        self.assertEqual((m['components'],),mod.CD3_PREDECESSORS[release])
+        self.assertEqual(self.tx().run(),0)
+        self.assertEqual(json.loads((self.state/'component-state.json').read_text())['components'],mod.EXPECTED_PAYLOAD_HASHES)
+
+    def test_cd335_exact_payload_upgrade(self):
+        release='0.1.0-pre10-phase-cd3.3.5'
+        m=self.install_cd3_predecessor(release,'vpn_dns.py.cd335.baseline')
+        self.assertEqual((m['components'],),mod.CD3_PREDECESSORS[release])
+        self.assertEqual(self.tx().run(),0)
+        state=json.loads((self.state/'component-state.json').read_text())
+        self.assertEqual(state['version'],mod.RELEASE)
+        self.assertEqual(state['components'],mod.EXPECTED_PAYLOAD_HASHES)
+        self.assertEqual(state['deployment_version'],mod.BASELINE)
+        self.assertEqual(json.loads((self.state/'state.json').read_text())['version'],mod.BASELINE)
+
+    def test_cd335_rejects_wrong_release_payload(self):
+        self.install_cd3_predecessor('0.1.0-pre10-phase-cd3.3.5','vpn_dns.py.cd334.baseline')
+        with self.assertRaisesRegex(mod.UpgradeError,'component metadata'): self.tx().run()
+        self.assertFalse((self.state/'upgrade-transactions').exists())
+
+    def test_cd336_exact_payload_upgrade(self):
+        release='0.1.0-pre10-phase-cd3.3.6'
+        m=self.install_cd3_predecessor(release,'vpn_dns.py.cd335.baseline')
+        self.assertEqual((m['components'],),mod.CD3_PREDECESSORS[release])
+        self.assertEqual(self.tx().run(),0)
+        state=json.loads((self.state/'component-state.json').read_text())
+        self.assertEqual(state['version'],mod.RELEASE)
+        self.assertEqual(state['components'],mod.EXPECTED_PAYLOAD_HASHES)
+        self.assertEqual(state['deployment_version'],mod.BASELINE)
+        self.assertEqual(json.loads((self.state/'state.json').read_text())['version'],mod.BASELINE)
+
+    def test_cd336_rejects_wrong_release_payload(self):
+        self.install_cd3_predecessor('0.1.0-pre10-phase-cd3.3.6','vpn_dns.py.cd334.baseline')
+        with self.assertRaisesRegex(mod.UpgradeError,'component metadata'): self.tx().run()
+        self.assertFalse((self.state/'upgrade-transactions').exists())
+
+    def test_cd337_exact_payload_upgrade(self):
+        release='0.1.0-pre10-phase-cd3.3.7'
+        m=self.install_cd3_predecessor(release,'vpn_dns.py.cd335.baseline')
+        self.assertEqual((m['components'],),mod.CD3_PREDECESSORS[release])
+        self.assertEqual(self.tx().run(),0)
+        state=json.loads((self.state/'component-state.json').read_text())
+        self.assertEqual(state['version'],mod.RELEASE)
+        self.assertEqual(state['components'],mod.EXPECTED_PAYLOAD_HASHES)
+        self.assertEqual(state['deployment_version'],mod.BASELINE)
+        self.assertEqual(json.loads((self.state/'state.json').read_text())['version'],mod.BASELINE)
+
+    def test_cd337_rejects_wrong_release_payload(self):
+        self.install_cd3_predecessor('0.1.0-pre10-phase-cd3.3.7','vpn_dns.py.cd334.baseline')
+        with self.assertRaisesRegex(mod.UpgradeError,'component metadata'): self.tx().run()
+        self.assertFalse((self.state/'upgrade-transactions').exists())
+
+    def test_cd334_rejects_wrong_release_payload(self):
+        self.install_cd3_predecessor('0.1.0-pre10-phase-cd3.3.4','vpn_dns.py.cd333.baseline')
+        with self.assertRaisesRegex(mod.UpgradeError,'component metadata'): self.tx().run()
+        self.assertFalse((self.state/'upgrade-transactions').exists())
+
+    def test_cd334_rejects_edited_installed_bytes(self):
+        self.install_cd3_predecessor('0.1.0-pre10-phase-cd3.3.4','vpn_dns.py.cd334.baseline')
+        path=self.scripts/'vpn_dns.py'
+        self.write(path,path.read_bytes()+b'\n# changed',0o600)
+        before=path.read_bytes()
+        with self.assertRaisesRegex(mod.UpgradeError,'bytes do not match'): self.tx().run()
+        self.assertEqual(path.read_bytes(),before)
+        self.assertFalse((self.state/'upgrade-transactions').exists())
+
+    def test_older_pending_upgrade_is_not_ignored(self):
+        self.install_cd3_predecessor('0.1.0-pre10-phase-cd3.3.4','vpn_dns.py.cd334.baseline')
+        txdir=self.state/'upgrade-transactions'; txdir.mkdir(mode=0o700)
+        pending=txdir/'0.1.0-pre10-phase-cd3.3.4.pending.json'
+        self.write(pending,b'{}',0o600)
+        with self.assertRaisesRegex(mod.UpgradeError,'another release'): self.tx().run()
+        self.assertEqual(pending.read_bytes(),b'{}')
+        self.assertFalse((txdir/'lock').exists())
+
     def test_upgrade_adds_cli_and_component_metadata_without_touching_runtime_state(self):
         protected={rel:(self.state/rel).read_bytes() for rel in ['state.json','server.env','secrets/credentials.json','engine/xray/config.json','engine/sing-box/config.json']}
         cert=(self.root/'etc/ssl/vpn/shared/fullchain.pem').readlink()

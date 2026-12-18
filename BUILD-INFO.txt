@@ -1,3 +1,22 @@
+VPN Deployment Toolkit — CD3.3.8 corrective candidate
+Release: 0.1.0-pre10-phase-cd3.3.8
+Date: 2026-12-18
+Base commit: 7c37a8796cd3e365222d2fa2f51a6456dd2e9426
+Parent ZIP SHA256: 0a6a0e294a48d72397f0330ee5810474eb631ec6288b96cb6dc52bc181d27d99
+Build: Debian 13 x86_64, Python 3.12.16, ordinary user, regression umask 077
+Targets: Debian 12 amd64 and Oracle Linux 9 aarch64
+Fresh deployment_version: 0.1.0-pre9.3. Upgrades preserve supported recorded original version.
+Unchanged pins: Xray 26.10.31, sing-box 1.14.4, acme.sh 3.1.7.
+Local regression: 200/200 selected Python cases, three shell suites passed. Post-build native regression: Oracle 200/200 selected; Debian 203/203 full, including QR tests. Both passed three shell suites.
+CD3.3.7 Oracle live acceptance passed after targeted binary label corrections; see docs/CD3.3.8-VERIFICATION.md.
+Source ledger: release ZIP only; Git source integration uses Git blob hashes and preserves existing executable modes.
+Unchanged management component SHA-256:
+1ad190e8fad4de2483a352c5da25218e60c12ec7f9705258f696cc83dfe38333  scripts/certificates.py
+479f3210a6dc60c83d119821419253fb45b85328d5928324b447917da07e4ce6  scripts/vpn_dns.py
+aec806111aea9ffd69af21a1e08618e50806edd24c1c773f25f3ea8cfc904780  scripts/vpn-dns
+8f033092c72a44eb3c4d2eb3e5cec3e8b70747bc08f6f1a297b5959220506de6  scripts/vpnctl-info.py
+
+=== Historical build information from the original Git base (not current instructions) ===
 CD3 MULTI-PLATFORM DEVELOPMENT ADDENDUM (2026-12-16)
 Development release: 0.1.0-pre10-phase-cd3.
 Fresh-install targets: Debian 12 amd64 and Oracle Linux 9 aarch64.
