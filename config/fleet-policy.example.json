@@ -1,0 +1,23 @@
+{
+  "schema": "cd4.7b3-fleet-policy-v1",
+  "targets": [
+    {
+      "alias": "managed-vps",
+      "ssh_mode": "sudo",
+      "billing": {
+        "quota_bytes": 100000000000,
+        "reset_day": 1,
+        "timezone": "UTC"
+      }
+    },
+    {
+      "alias": "legacy-vps",
+      "ssh_mode": "root",
+      "billing": {
+        "quota_bytes": 500000000000,
+        "reset_day": 20,
+        "timezone": "Etc/GMT-8"
+      }
+    }
+  ]
+}

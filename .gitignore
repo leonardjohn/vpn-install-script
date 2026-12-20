@@ -9,3 +9,7 @@ __pycache__/
 /evidence/
 *.tar.gz.gpg
 *.tar.gz.enc
+
+# CD4.7 private fleet policy and live evidence (examples stay tracked).
+/FLEET-POLICY.json
+/CD4.7*-*.json

@@ -73,3 +73,33 @@ for reusable audits, recovery, validation and opt-in monthly per-VPS usage metad
 candidate keeps the installed CD3.3.8 management version and existing install/
 upgrade behavior. No new operational or traffic service is enabled by default.
 See [final acceptance](docs/CD4.5-FINAL-ACCEPTANCE.md) for operator-reported native and live verification on both supported platforms, remaining gates and the exact historical archive required by the phased validation wrappers.
+
+### CD4.7 fleet traffic monitoring add-on (consolidated live acceptance)
+
+CD4.7 adds one-command fleet audits, optional client-facing VPN transport
+accounting, per-server monthly billing policies, manual resets with history,
+and subscription header publication to **already deployed** compatible
+Debian VPSs. See [CD4.7 consolidated acceptance](docs/CD4.7-FINAL-ACCEPTANCE.md)
+and [subscription publishing](docs/CD4.7D-SUBSCRIPTION.md).
+
+The two reviewed existing layouts (managed pre6 Debian 12 amd64 and legacy
+Debian 13 amd64) passed operator live installation, traffic and reset tests,
+scheduled publication and client bandwidth display confirmation. The original
+fresh-install, management-upgrade, CD4.5 traffic/quota and binary/certificate
+payloads are unchanged. CD4.7 is not a generic fresh-install path, and will
+not automatically migrate existing CD4.5 traffic state or enable enforcement.
+
+Configure a **private** policy from [the illustrative example](config/fleet-policy.example.json)
+with actual SSH aliases, login modes, provider quotas, reset days and confirmed
+timezones. Do not commit the real policy, logs or backup files. Start with
+the read-only preparation command, not the write-confirmation flags:
+
+```bash
+bash vpn-toolkit.sh --prepare-traffic --fleet-policy /path/to/FLEET-POLICY.json
+```
+
+For reviewed existing deployments only, the separate explicitly authorized
+meter installation and subscription publication commands are documented in
+[CD4.7C](docs/CD4.7C-TRAFFIC.md) and [CD4.7D](docs/CD4.7D-SUBSCRIPTION.md).
+Live monthly rollover, reboot/restore, private dependency maintenance and
+legacy certificate-renewal concurrency remain acceptance/maintenance gates.

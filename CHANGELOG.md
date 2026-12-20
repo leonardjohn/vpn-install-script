@@ -305,3 +305,23 @@ Optional `TCP_CONGESTION_CONTROL=auto|bbr|cubic` (default auto, no changes). Exp
 - Operator-reported isolated nftables accounting, disposable systemd quota lifecycle, live display timers, quota arming, natural below-allowance reconciliation and external eight-node acceptance passed on Oracle Linux 9 ARM64 and Debian 12 amd64.
 - No change to the immutable CD4.5 traffic runtime or CD3.3.8 installer/upgrade payload. Existing production quota policies are separate from Git integration. Actual live exhaustion, monthly rollover, reboot recovery, restore and new certificate issuance remain unproved.
 - See docs/CD4.5-FINAL-ACCEPTANCE.md.
+
+## CD4.7 consolidated acceptance — 2026-12-20
+
+- Added fleet audit, offline planner, native preparation and explicit per-host
+  monthly accounting policy, including fixed UTC+8.
+- Added additive counter-only installation for the reviewed managed pre6
+  Debian 12 and legacy Debian 13 amd64 deployments, private nft userspace
+  dependency extraction, scheduled one-minute sampling, manual reset/archive
+  and status commands.
+- Added separate verified HTTPS subscription-header publication with existing
+  header inheritance preservation, scoped edits, backups/rollback, five-minute
+  scheduling, and explicit immediate publication after reset.
+- Operator-reported installation, meaningful live upload/download, reset and
+  archive/rebase, subscription response integrity, scheduled publication and
+  client bandwidth display confirmed on both reviewed VPSs. No quota
+  enforcement or historical provider usage import.
+- Kept the accepted CD4.7 runtime and original CD4.5 / CD3.3.8 installer and
+  management payloads byte-identical; added a generic policy example and
+  public acceptance documentation. See docs/CD4.7-FINAL-ACCEPTANCE.md for
+  remaining unverified gates and security/maintenance limitations.
