@@ -1,0 +1,21 @@
+# CD4.5.6B — Oracle scheduled accounting and publication audit
+
+## Prior operator evidence
+
+CD4.5.6A passed on Oracle (operator-reported, 2026-12-19): exact released three modules and five systemd units installed, both timers enabled and active, explicit oneshot invocations succeeded, verified local TLS GET and HEAD on all three authenticated profile aliases, same profile bytes, unauthorized 404 responses with no usage metadata. Production engine/master PIDs, protected runtime, firewall and SELinux remained unchanged. Published metadata: upload=1649577; download=12191875; total=10000000000000. Quota policy and engine gate absent. Manual service starts by CD4.5.6A do not prove scheduled execution.
+
+## Purpose and execution
+
+This follow-up is read-only toward all production configuration, traffic ledger, certificate state, firewall and services. A short shared lock on the existing accounting lock and the existing certificate lock prevent races; a busy job reports pending or review. Private temporary staging and HTTPS response files are allowed and removed when the audit finishes; Mac evidence logs are retained. The launcher's private user upload staging directory may remain on the VPS. No service start, stop, reload, quota activation, sampling, ledger reset or publication is invoked by the audit. Existing scheduled jobs continue normally.
+
+Run from the ordinary Mac account, with the immutable original CD4.5 ZIP and A/B/C1/C2/6A harnesses retained in Downloads. Verify the checksum ledger and invoke the wrapper with the private **6A** timer evidence directory (not C2), same interface and configured endpoints. Do not manually start either service. Wait until the next scheduled sampling and publishing events have both occurred after the 6A acceptance; the next recorded events were 09:07 and 09:10 UTC.
+
+The audit requires active enabled exact timer units, modules, labels and timer-to-service relationship. It compares each timer's most recent LastTriggerUSec to the 6A after.json file modification time, requiring a strictly later event. It verifies the associated latest oneshot start and successful exit close to the trigger, expected cadence and a fresh persisted ledger. This is strong correlation evidence for scheduled activation, not an independently authenticated causality trace; operator must not manually invoke the units while testing. If a manual invocation occurred at the same time as the schedule, the timestamps alone cannot distinguish it.
+
+The audit compares native counter continuity against the persisted ledger and the exact accepted delta, validates on-disk header values within sampled bounds, the exact three authenticated profile bodies over verified loopback TLS (GET/HEAD, unauthorized 404 without metadata), Nginx ownership/mode/security metadata, all original protected runtime fingerprints except allowed header changes and completed certificate timer checks. It also verifies absence of quota policy and engine gates, unchanged production PIDs, firewall, and SELinux enforcement. Current published usage may lag the freshest persisted sample until the next hourly publication. This check is restricted to the same UTC month and meter generation; a legitimate reboot, certificate rotation or month rollover needs separate review rather than resetting accounting.
+
+If PENDING, wait for the next scheduled event and retry only the read-only audit. REVIEW REQUIRED means inspect the evidence and do not repeat installer or enable quota; timing races may warrant another audit after a scheduled job completes. No production quota test or RackNerd rollout is authorized by this stage. The public client display may be refreshed separately; the audit does not run a new external VPN traffic test or change the client profile.
+
+## Builder results
+
+17/17 non-mutating local helper tests cover successful five-minute/hourly schedule correlations, pending previous/missing triggers, busy/failed services, disabled timer, unexpected invocation timestamps, stale cadence, and no-create/symlink lock refusal. Bash syntax and Python compilation passed. The additive integration patch applies to the cumulative C2 + 6A tree; original CD4.5 runtime ZIP unchanged. Native VPS scheduled acceptance is pending operator execution. No Git commit, push or VPS operation performed by the builder.

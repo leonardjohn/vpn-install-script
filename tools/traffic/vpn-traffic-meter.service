@@ -1,0 +1,9 @@
+[Unit]
+Description=Ensure toolkit-owned VPN port counters before VPN engine startup
+Before=xray.service sing-box.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=true
+UMask=0077
+ExecStart=/usr/bin/python3 -B /opt/vpn-toolkit-traffic/usage.py ensure-meter

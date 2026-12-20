@@ -65,3 +65,11 @@ See `PLATFORM-SUPPORT.md`, `CD3-IMPLEMENTATION-REPORT.md`, `TEST-REPORT.md` and 
 ## CD3.2 nested Oracle namespace fix
 
 CD3.2 supports Oracle per-instance service hostnames nested at multiple levels beneath the Cloudflare zone. The Cloudflare zone remains `btphost.com`; the DNS validator now accepts true nested descendants and rejects deceptive suffixes. Original source base commit: `7c37a8796cd3e365222d2fa2f51a6456dd2e9426`.
+
+### CD4.5 operational tooling (optional; consolidated review candidate)
+
+See [Operations, subscription traffic display and quota](docs/OPERATIONS-CD4.5.md)
+for reusable audits, recovery, validation and opt-in monthly per-VPS usage metadata and quota enforcement. This source
+candidate keeps the installed CD3.3.8 management version and existing install/
+upgrade behavior. No new operational or traffic service is enabled by default.
+See [final acceptance](docs/CD4.5-FINAL-ACCEPTANCE.md) for operator-reported native and live verification on both supported platforms, remaining gates and the exact historical archive required by the phased validation wrappers.

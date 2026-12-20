@@ -1,0 +1,10 @@
+[Unit]
+Description=Publish VPN toolkit subscription usage snapshot hourly
+
+[Timer]
+OnCalendar=*-*-* *:07:00 UTC
+Persistent=true
+Unit=vpn-traffic-publish.service
+
+[Install]
+WantedBy=timers.target
