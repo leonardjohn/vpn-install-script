@@ -2,6 +2,8 @@
 
 **CD3.3.8 validation candidate.** Native fixture regression passed on Oracle Linux 9.8 ARM64 (200/200) and Debian 12 amd64 (203/203). See [verification and limitations](docs/CD3.3.8-VERIFICATION.md) and [corrective changes](README-UPDATE.md). CD3.3.8 has not completed a native fresh-install acceptance test.
 
+**Daily operations:** [Command Reference — management, subscriptions, DNS, BBR, traffic status, manual reset and recovery](docs/COMMAND-REFERENCE.md). Choose the command family that matches your installed deployment.
+
 ## Supported fresh-install platforms
 
 - **Debian 12 amd64** (`x86_64`) using APT and the `www-data` Nginx account.
