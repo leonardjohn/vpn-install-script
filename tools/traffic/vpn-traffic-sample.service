@@ -1,0 +1,7 @@
+[Unit]
+Description=Read VPN toolkit traffic counters and reconcile enabled quota policy
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 -B /opt/vpn-toolkit-traffic/quota.py reconcile --apply

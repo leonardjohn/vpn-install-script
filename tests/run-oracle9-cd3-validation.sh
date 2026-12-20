@@ -20,7 +20,7 @@ printf 'Source: %s\n' "$ROOT"
 echo 'Read-only fixture tests only; no sudo, package installation, service changes, firewall changes or Cloudflare requests.'
 
 echo '========== BASH SYNTAX =========='
-for file in "$ROOT/install.sh" "$ROOT/upgrade.sh" "$ROOT/lib/"*.sh "$ROOT/scripts/"*.sh "$ROOT/scripts/vpn-dns" "$ROOT/scripts/vpnctl" "$ROOT/tests/"*.sh; do
+for file in "$ROOT/install.sh" "$ROOT/upgrade.sh" "$ROOT/lib/"*.sh "$ROOT/scripts/"*.sh "$ROOT/scripts/vpn-dns" "$ROOT/scripts/vpnctl" "$ROOT/tests/"*.sh "$ROOT/tools/"*/*.sh; do
   bash -n "$file"
 done
 echo 'PASS: Bash syntax'
@@ -30,7 +30,7 @@ python3 - "$ROOT" <<'PY'
 from pathlib import Path
 import sys
 root=Path(sys.argv[1])
-files=list((root/'scripts').glob('*.py'))+list((root/'tests').glob('*.py'))+[root/'scripts/vpn-sub']
+files=list((root/'scripts').glob('*.py'))+list((root/'tests').glob('*.py'))+[root/'scripts/vpn-sub']+list((root/'tools').rglob('*.py'))
 for path in files:
     compile(path.read_bytes(),str(path),'exec')
 print(f'PASS: {len(files)} Python files')
@@ -51,6 +51,7 @@ run_py tests/test-mihomo-mlkem.py
 run_py tests/test-network-optimization.py
 run_py tests/test-pre10-upgrade.py
 run_py tests/test-vpn-dns.py
+run_py tests/test-cd45-tools.py
 
 echo '========== PRE8 NON-QR REGRESSION =========='
 (cd "$ROOT" && python3 -u tests/test-pre8.py \
@@ -72,6 +73,9 @@ else
 fi
 (cd "$ROOT" && bash tests/test-installer-metadata.sh)
 (cd "$ROOT" && bash tests/test-pre9-cli.sh)
+
+echo '========== OPTIONAL VALIDATION HARNESS FIXTURES =========='
+(cd "$ROOT" && bash tests/run-validation-harness-tests.sh)
 
 echo '========== FINAL RESULT =========='
 echo 'PASS: Oracle Linux 9 aarch64 CD3 fixture validation.'

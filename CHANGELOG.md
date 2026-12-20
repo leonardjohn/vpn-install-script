@@ -285,3 +285,23 @@ Optional `TCP_CONGESTION_CONTROL=auto|bbr|cubic` (default auto, no changes). Exp
 - Configure the subscription listener SELinux TCP port as `http_port_t` when required, preserve matching pre-existing mappings, and fail closed on conflicts.
 - Propagate SELinux port and file-context setup failures so installation cannot continue after a failed security policy operation.
 - Native Oracle Linux 9.8 ARM64 fresh-install verification remains pending.
+
+## CD4.5 operational tooling development candidate
+
+- Generalized host and renewal audit, private snapshots, transaction preflight,
+  recovery/encrypted transfer, release verification and isolated client
+  acceptance into optional tools.
+- Added configurable monthly client-facing VPN-port counters, private ledger,
+  subscription-userinfo publication and optional quota enforcement. Stop only
+  the VPN engines at the allowance; journal eligible auto-resume next UTC month.
+  Accounting is transport-level, not authenticated-user or billing usage.
+- Added fixture regression tests and documentation. Prior CD3.3.8 runtime
+  management payloads, engine pins and installer/upgrade behavior unchanged.
+- Original development acceptance was pending; see the consolidated follow-up below.
+
+## CD4.5 consolidated acceptance — 2026-12-19
+
+- Added all phased validation harnesses, Mac runners, fixture tests and acceptance documentation through CD4.5.8C1; the regular and Oracle selected fixture drivers invoke the harness suite.
+- Operator-reported isolated nftables accounting, disposable systemd quota lifecycle, live display timers, quota arming, natural below-allowance reconciliation and external eight-node acceptance passed on Oracle Linux 9 ARM64 and Debian 12 amd64.
+- No change to the immutable CD4.5 traffic runtime or CD3.3.8 installer/upgrade payload. Existing production quota policies are separate from Git integration. Actual live exhaustion, monthly rollover, reboot recovery, restore and new certificate issuance remain unproved.
+- See docs/CD4.5-FINAL-ACCEPTANCE.md.

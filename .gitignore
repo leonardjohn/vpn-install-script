@@ -2,3 +2,10 @@ __pycache__/
 *.py[cod]
 /release-*/
 .DS_Store
+
+# Operator-only local settings/evidence; keep secrets and backups outside source.
+/private/
+/operator.local.*
+/evidence/
+*.tar.gz.gpg
+*.tar.gz.enc

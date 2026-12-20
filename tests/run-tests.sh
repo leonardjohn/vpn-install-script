@@ -2,6 +2,7 @@
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 export PYTHONDONTWRITEBYTECODE=1
+[[ $EUID -ne 0 ]] || { echo "Run fixture tests as an ordinary user, not root." >&2; exit 2; }
 
 for program in qrencode zbarimg; do
   if ! command -v "$program" >/dev/null; then
@@ -25,14 +26,14 @@ bash -n upgrade.sh
 bash -n vpn-bbr-update.sh
 
 bash -n scripts/vpn-dns
-for script in lib/*.sh scripts/*.sh tests/*.sh; do
+for script in lib/*.sh scripts/*.sh tests/*.sh tools/*/*.sh; do
   bash -n "$script"
 done
 python3 - <<'PY'
 from pathlib import Path
 
 paths = [*Path('scripts').glob('*.py'), Path('scripts/vpn-sub'),
-         *Path('tests').glob('*.py')]
+         *Path('tests').glob('*.py'), *Path('tools').rglob('*.py')]
 for path in paths:
     compile(path.read_bytes(), str(path), 'exec')
 print(f'Python syntax passed for {len(paths)} files.')
@@ -49,3 +50,6 @@ for test in tests/test-*.sh; do
   printf 'Running %s\n' "$test"
   bash "$test"
 done
+
+echo "========== OPTIONAL VALIDATION HARNESS FIXTURES =========="
+bash tests/run-validation-harness-tests.sh
