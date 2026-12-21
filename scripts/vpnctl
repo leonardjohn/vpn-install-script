@@ -9,6 +9,7 @@ usage() {
 Usage: vpnctl <command> [arguments]
 
 Commands:
+  traffic <action>       Unified traffic status, publication status, publish, reset-check, reset, release
   status                 Show version, TCP policy and service state
   health                 Check services, configs, listeners and TCP policy
   bbr <action>           Enable, disable, show status or restore TCP BBR
@@ -43,6 +44,11 @@ cmd=${1:-}
 shift || true
 
 case "$cmd" in
+  traffic)
+    [[ -f "$STATE/scripts/traffic-control.py" && ! -L "$STATE/scripts/traffic-control.py" ]] ||
+      fail 'unified traffic helper not installed; use the fleet command from your Mac.'
+    exec /usr/bin/python3 -I -B "$STATE/scripts/traffic-control.py" "$@"
+    ;;
   status)
     [[ $# == 0 ]] || fail 'status takes no arguments.'
     version

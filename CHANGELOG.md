@@ -1,3 +1,27 @@
+# CD4.8A/B existing-fleet acceptance — 2026-12-21
+
+- Consolidate CD4.8A unified control and CD4.8B quota-aware reset into one source update.
+- Record operator-reported unblocked reset, secure archive verification, preserved quota policy and billing calendar, and header publication on two existing CD4.5 hosts; final status successful on all four existing hosts.
+- Link [final acceptance](docs/CD4.8AB-FINAL-ACCEPTANCE.md) from the README and command reference. Independent CD4.5 HTTPS/client verification, live blocked release, and combined fresh installation remain pending.
+- Acceptance documentation only; executable and test bytes are unchanged from the tested CD4.8B candidate.
+
+# CD4.8B quota-aware manual reset candidate — 2026-12-21
+
+- Retain the accepted existing native CD4.5/CD4.7 meter, quota, publisher and service bytes; extend the unified controller only.
+- Add CD4.5 reset-check, archived same-period manual reset for recognized armed/unblocked and coherently blocked quota state, and separate single-target confirmed release using the native reconciler.
+- Preserve exact quota policy, gate and journal bytes during reset, shared accounting lock, quota/expiry, scheduled UTC billing boundaries and original next-month automatic resume. Explicit release only under quota with confirmed coherent block; do not silently resume services on reset.
+- Refuse stale, unsupported, orphan, resuming, exhausted-but-unblocked and unverified loaded systemd gate states. Native counters are checked again at actual reset.
+- Record operator-reported four-host live CD4.8A status acceptance and scheduled publisher checks. Add regression tests and update commands; fresh installation and live blocked-release acceptance remain pending.
+
+# CD4.8A unified-control / fresh-install candidate — 2026-12-20
+
+- New strict runtime-identity-aware fleet status, publisher status, publish and confirmed single-target reset, with no existing host helper installation.
+- Fresh installs stage the unified `vpnctl traffic` controller; the historical management-upgrade transaction and installed core component versions remain unchanged.
+- New opt-in combined fresh Debian 12 AMD64 standard domain/fallback install wrapper. Original core, counter and publisher transactions retain distinct failure/rollback boundaries. Native combined acceptance pending.
+- Add archived CD4.5 monthly VPN-port reset only with no armed/pending quota state; never modify quota gates. CD4.7 reset delegates unchanged.
+- Preserve existing installed meter/publisher module hashes, core credential/certificate/binary/subscription behavior and historical platform gates. Full Debian 13, Oracle combined fresh installation and existing quota migration remain deferred.
+- Update the command reference and add selected offline fixture runner. No production or GitHub mutation performed during candidate creation.
+
 # 0.1.0-pre10-phase-cd3.3.8 — 2026-12-18
 
 - Oracle ARM64: verify both engine executables are regular, non-symlink, single-link, root-owned 0755 files before using or relabeling them. On enabled SELinux, require the policy default executable type bin_t for both paths and verify the current context. Use targeted restorecon only if needed, read back the type, and fail closed on unexpected policy or correction failure. No custom policy, chmod, chcon, setenforce, or binary byte changes.

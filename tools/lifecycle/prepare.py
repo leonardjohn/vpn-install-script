@@ -128,6 +128,7 @@ def package_simulation(p):
 
 ENGINE_LAYOUTS={
 'managed-pre6-canonical-layout-candidate':('/etc/vpn-deploy/engine/xray/config.json','/etc/vpn-deploy/engine/sing-box/config.json'),
+'managed-cd48-fresh-canonical-layout-candidate':('/etc/vpn-deploy/engine/xray/config.json','/etc/vpn-deploy/engine/sing-box/config.json'),
 'legacy-debian13-path-adapter-candidate':('/usr/local/etc/xray/config.json','/etc/sing-box/config.json')}
 XRAY_TYPES={'REALITY':'vless','XHTTP':'vless','TROJAN':'trojan','VMESS':'vmess'}
 SING_TYPES={'ANYTLS':'anytls','SS':'shadowsocks','HY2':'hysteria2','TUIC':'tuic'}
@@ -205,7 +206,8 @@ def nginx_check(p,adapter):
 def preparation(p,target):
     a,planner,billing=(module(n) for n in ('cd47audit','cd47plan','cd47billing'))
     audit=a.audit(p)
-    candidate=planner.target_plan({'target':target['alias'],'mode':target['ssh_mode'],'report':audit})
+    candidate=planner.target_plan({'target':target['alias'],'mode':target['ssh_mode'],'report':audit},
+                                  allow_fresh_managed=target.get('cd48_fresh') is True)
     adapter=candidate['adapter']
     meter=candidate.get('meter_candidate')
     failures=[]

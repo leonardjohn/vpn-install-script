@@ -3,6 +3,10 @@
 set -Eeuo pipefail
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 case "${1:-}" in
+  --traffic)
+    shift
+    exec python3 -I -B "$HERE/tools/lifecycle/traffic_fleet.py" "$@"
+    ;;
   --audit)
     shift
     if [[ $EUID == 0 && "$(uname -s)" == Linux ]]; then
@@ -48,7 +52,10 @@ case "${1:-}" in
     ;;
   --help|-h|"")
     cat <<'HELP'
-VPN Deployment Toolkit — CD4.7D subscription traffic publisher candidate
+VPN Deployment Toolkit — CD4.8B unified traffic candidate
+  bash vpn-toolkit.sh --traffic {status|publication-status|publish|reset-check|reset|release} --target SSH_ALIAS:root|sudo
+    Publish/reset/release require the corresponding --confirm-* flag; reset/release accept exactly one target.
+    reset-check/release apply to CD4.5 only.
   sudo bash vpn-toolkit.sh --audit
   bash vpn-toolkit.sh --audit --target SSH_ALIAS:root --target SSH_ALIAS:sudo
   bash vpn-toolkit.sh --plan --audit-file CD4.7A-FLEET-AUDIT.json
@@ -61,7 +68,7 @@ VPN Deployment Toolkit — CD4.7D subscription traffic publisher candidate
   bash vpn-toolkit.sh --subscription-traffic-status --fleet-policy FLEET-POLICY.json
   bash vpn-toolkit.sh --publish-subscription-traffic --fleet-policy FLEET-POLICY.json --confirm-publish
 Traffic installation is counter-only; subscription publication is a separate explicitly authorized action.
-No core upgrade or quota enforcement.
+No core upgrade or new quota enforcement; explicit release uses existing CD4.5 policy.
 Status samples current counters. Reset archives the local ledger and preserves the billing cycle.
 HELP
     ;;

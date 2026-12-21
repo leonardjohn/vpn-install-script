@@ -1,12 +1,66 @@
 # VPN Deployment Toolkit — Command Reference
 
-**Edition:** CD4.7 consolidated, December 20, 2026.
-**Source baseline:** `593f6bcad4432df4407bab305b2e7fbcc92c15ff`.
+**Edition:** CD4.8A/B existing-fleet acceptance, December 21, 2026.
+**Source baseline:** `2b9c77ea5aa22ce0827531882ae9459ec2c79858` plus cumulative CD4.8A/B source update.
+**Verification:** [Final acceptance record](CD4.8AB-FINAL-ACCEPTANCE.md).
 
 Use this guide for day-to-day operations. It describes the commands that
-exist in that source tree, not a new installer or CLI release. In particular,
+exist in the verified baseline and CD4.8A/B update. Existing host runtime versions are not changed. In particular,
 the management command is **`vpnctl`**, not `vpnctrl`. There is no
 `vpnctl reset-traffic` subcommand in this edition.
+
+## CD4.8B unified traffic commands
+
+From the Mac, use explicit existing SSH aliases/modes. The new controller
+identifies approved CD4.5 or CD4.7 runtime hashes without installing software
+on the existing VPS. CD4.7 status samples; CD4.5 status reads the saved ledger.
+
+```bash
+bash vpn-toolkit.sh --traffic status --target managed-vps:sudo --target legacy-vps:root
+bash vpn-toolkit.sh --traffic publication-status --target managed-vps:sudo --target legacy-vps:root
+# CD4.5 only: check reset eligibility without sampling.
+bash vpn-toolkit.sh --traffic reset-check --target managed-vps:sudo
+bash vpn-toolkit.sh --traffic reset --target managed-vps:sudo --confirm-reset
+bash vpn-toolkit.sh --traffic publish --target managed-vps:sudo --confirm-publish
+```
+
+Reset/publish are separate **Change** actions. Reset must target exactly one
+VPS. CD4.5 reset is now gated for a recognized monthly VPN-port ledger:
+display-only, armed/unblocked below quota, or a coherent current-month
+block with both VPN engines inactive. It archives and rebaselines the
+ledger under the existing usage lock, preserving policy, quota, expiry,
+calendar, block marker and journal. Unknown or partial/resuming quota
+state, pending UTC boundary, exhausted-but-unblocked and unverified gate
+state are refused. Check-only does not sample native counters. CD4.7
+keeps its original reset semantics.
+
+**Manual reset does not release blocked engines.** When a CD4.5 VPS is
+already blocked and below quota, a separate explicit release is available:
+
+```bash
+bash vpn-toolkit.sh --traffic release --target managed-vps:sudo --confirm-release
+```
+
+The existing native quota reconciler owns service release. It resumes
+only eligible previously active/enabled engines that remain enabled.
+The original first-of-month UTC automatic resume policy remains unchanged.
+Do not use release on an unblocked VPS or CD4.7, or to test quota
+exhaustion on production. See [CD4.8B acceptance and safety gates](CD4.8B-QUOTA-RESET.md).
+CD4.5 publication check is on-disk only; CD4.7 verifies live loopback TLS.
+After reset succeeds, publish when approved and refresh the client profile.
+Live unblocked reset and archive checks passed on two CD4.5 hosts.
+Live blocked reset/release and independent CD4.5 HTTPS/client verification
+remain pending; see [final acceptance](CD4.8AB-FINAL-ACCEPTANCE.md).
+
+New managed installs from this source also stage a local helper:
+`sudo vpnctl traffic status`, `sudo vpnctl traffic publication-status`,
+`sudo vpnctl traffic reset-check`, `sudo vpnctl traffic reset --confirm-reset`,
+`sudo vpnctl traffic release --confirm-release` and
+`sudo vpnctl traffic publish --confirm-publish`. Existing management
+installations are not upgraded to this helper. See
+[CD4.8A scope, safety gates and combined fresh-install commands](CD4.8A-UNIFIED.md).
+The fresh wrapper is a candidate for the narrow Debian 12 standard
+domain/fallback layout only; native combined acceptance has not been run.
 
 ## Contents
 
@@ -346,7 +400,7 @@ and may gracefully reload Nginx:
 sudo python3 -B /opt/vpn-toolkit-traffic/usage.py publish --apply
 ```
 
-CD4.5 has **no manual zero-reset command**. Its `init` refuses an existing
+The original CD4.5 CLI has **no manual zero-reset command**. The CD4.8B unified helper adds the quota-aware reset described above; native unblocked reset acceptance passed. The original CD4.5 `init` refuses an existing
 ledger; do not delete the ledger/table or use CD4.7 to reset it. If an
 allowance change is approved, the CD4.5 `configure --apply --quota-bytes
 NEW_BYTES` (or `--quota-gib NEW_GIB`) changes allowance without resetting
@@ -590,6 +644,10 @@ problem, share sanitized status fields and error categories only. Redact
 hostnames, IPs, tokens, private paths, credentials, raw logs and profile bodies.
 
 ## 11. Further documentation
+
+- [CD4.8A/B final acceptance and remaining gates](CD4.8AB-FINAL-ACCEPTANCE.md)
+- [CD4.8B quota-aware reset and explicit release](CD4.8B-QUOTA-RESET.md)
+- [CD4.8A unified controls and combined fresh candidate](CD4.8A-UNIFIED.md)
 
 - [README](../README.md), [platform support](../PLATFORM-SUPPORT.md),
   [upgrade](PRE10-UPGRADE.md), [security notes](SECURITY-NOTES.md)

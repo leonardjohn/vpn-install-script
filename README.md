@@ -4,6 +4,10 @@
 
 **Daily operations:** [Command Reference — management, subscriptions, DNS, BBR, traffic status, manual reset and recovery](docs/COMMAND-REFERENCE.md). Choose the command family that matches your installed deployment.
 
+**CD4.8A/B existing-fleet acceptance:** [Final acceptance record](docs/CD4.8AB-FINAL-ACCEPTANCE.md). Unified fleet status and quota-aware unblocked manual reset passed on existing hosts. [Reset and separate explicit release](docs/CD4.8B-QUOTA-RESET.md): live blocked-release acceptance and independent CD4.5 HTTPS verification remain pending.
+
+**CD4.8A candidate:** [Unified fleet traffic control and opt-in combined fresh installation](docs/CD4.8A-UNIFIED.md). Existing VPS runtime files are unchanged; combined Debian 12 installation requires native acceptance.
+
 ## Supported fresh-install platforms
 
 - **Debian 12 amd64** (`x86_64`) using APT and the `www-data` Nginx account.

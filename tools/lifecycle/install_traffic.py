@@ -71,7 +71,8 @@ def preflight(t):
     import cd47prepare as prep, deployment as audit, cd47plan as planner, traffic_runtime as rt
     p=prep.native_probe()
     raw=audit.audit(p)
-    plan=planner.target_plan({'target':t['alias'],'mode':t['ssh_mode'],'report':raw})
+    plan=planner.target_plan({'target':t['alias'],'mode':t['ssh_mode'],'report':raw},
+                             allow_fresh_managed=t.get('cd48_fresh') is True)
     r=prep.preparation(p,t)
     require(raw['complete'] and r['complete'] and not raw['pending_upgrade'],'live audit incomplete')
     require(raw['traffic']['presence'] in ('absent','unknown') and raw['traffic']['owned_table_present'] is not True,'existing traffic state')
@@ -89,6 +90,9 @@ def preflight(t):
     sockets=r['socket_exclusions']
     require(sockets and sockets['ssh_exclusion_verified'] and sockets['fallback_candidate'] is not None,'socket exclusion failed')
     require(r['nginx'] and r['nginx']['config_test_pass'],'nginx config test failed')
+    if t.get('cd48_fresh') is True:
+        require(plan['adapter']=='managed-cd48-fresh-canonical-layout-candidate','fresh managed adapter required')
+        require(r['nginx']['canonical_roundtrip'],'fresh subscription roundtrip failed')
     deps=r['dependency']
     require(deps and all(v['load']=='not-found' for v in deps['firewall_units'].values()),'unexpected firewall service state')
     require(deps['iptables_backend']=={'iptables':'nf_tables','ip6tables':'nf_tables'},'iptables backend changed')

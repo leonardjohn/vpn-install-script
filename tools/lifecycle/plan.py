@@ -61,7 +61,14 @@ def load(path):
     return json.loads(raw,object_pairs_hook=unique), hashlib.sha256(raw).hexdigest()
 
 
-def target_plan(record):
+def pending_or_traffic(r):
+    traffic=r['traffic']
+    return (r['pending_upgrade'] or traffic['presence'] not in ('absent','unknown')
+            or traffic['owned_table_present'] is True or traffic['quota_policy_file_present']
+            or traffic['quota_block_marker_present'])
+
+
+def target_plan(record, *, allow_fresh_managed=False):
     require(isinstance(record,dict))
     alias,mode = record.get('target'),record.get('mode')
     require(isinstance(alias,str) and ALIAS.fullmatch(alias) and mode in ('root','sudo'))
@@ -96,6 +103,22 @@ def target_plan(record):
         adapter='managed-pre6-canonical-layout-candidate'
         blockers+=['pre6-add-on-compatibility-validation','verify-canonical-token-protected-subscription-layout',
                    'validate-existing-certificate-lock-and-renewal']
+    elif (allow_fresh_managed and known_platform and version=='12'
+            and classification in ('toolkit-compatibility-review','cd4.5-preflight-candidate')
+            and metadata.get('deployment_version')=='0.1.0-pre9.3'
+            and metadata.get('management_identity')=='cd3.3.8-hashes-match'
+            and metadata.get('management_version')=='0.1.0-pre10-phase-cd3.3.8'
+            and metadata.get('address_mode')=='domain' and metadata.get('port_plan')=='standard'
+            and not set(r['findings'])-{'nft_missing'}
+            and not pending_or_traffic(r)
+            and all(paths.get(p)=='file' for p in ('/etc/vpn-deploy/server.env','/etc/vpn-deploy/state.json',
+                '/etc/vpn-deploy/component-state.json','/etc/vpn-deploy/engine/xray/config.json',
+                '/etc/vpn-deploy/engine/sing-box/config.json','/etc/vpn-deploy/secrets/credentials.json',
+                '/etc/nginx/conf.d/vpn-deploy.conf'))
+            and all(units.get(n,{}).get('active')=='active' and units.get(n,{}).get('enabled')=='enabled'
+                    for n in ('xray.service','sing-box.service','nginx.service','vpn-cert-renew.timer'))):
+        adapter='managed-cd48-fresh-canonical-layout-candidate'
+        blockers+=['cd48-native-fresh-install-acceptance-pending']
     elif (known_platform and version=='13' and classification=='legacy-adoption-review'
             and paths.get('/etc/vpn-deploy')=='absent'
             and paths.get('/usr/local/etc/xray/config.json')=='file'
