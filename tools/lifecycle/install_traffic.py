@@ -70,9 +70,14 @@ def exclusive(path,data,mode=0o600):
 def preflight(t):
     import cd47prepare as prep, deployment as audit, cd47plan as planner, traffic_runtime as rt
     p=prep.native_probe()
-    raw=audit.audit(p)
+    fresh13=t.get('cd49b_fresh') is True
+    oracle=t.get('cd49c_fresh') is True
+    ipv4=t.get('cd49d_ipv4') is True
+    require(not (fresh13 and oracle) and (not (fresh13 or oracle or ipv4) or t.get('cd48_fresh') is True),'invalid fresh authorization')
+    raw=sys.modules['cd49bmanaged'].verified_report(audit,p,**({'allow_ipv4':True} if ipv4 else {})) if fresh13 else audit.audit(p)
     plan=planner.target_plan({'target':t['alias'],'mode':t['ssh_mode'],'report':raw},
-                             allow_fresh_managed=t.get('cd48_fresh') is True)
+                             allow_fresh_managed=t.get('cd48_fresh') is True,
+                             allow_debian13_fresh=fresh13,allow_oracle9_fresh=oracle,allow_ipv4_fresh=ipv4)
     r=prep.preparation(p,t)
     require(raw['complete'] and r['complete'] and not raw['pending_upgrade'],'live audit incomplete')
     require(raw['traffic']['presence'] in ('absent','unknown') and raw['traffic']['owned_table_present'] is not True,'existing traffic state')
@@ -91,18 +96,31 @@ def preflight(t):
     require(sockets and sockets['ssh_exclusion_verified'] and sockets['fallback_candidate'] is not None,'socket exclusion failed')
     require(r['nginx'] and r['nginx']['config_test_pass'],'nginx config test failed')
     if t.get('cd48_fresh') is True:
-        require(plan['adapter']=='managed-cd48-fresh-canonical-layout-candidate','fresh managed adapter required')
+        want=('managed-cd49c-oracle9-fresh-canonical-layout-candidate' if oracle else
+              'managed-cd49b-fresh-canonical-layout-candidate' if fresh13
+              else 'managed-cd48-fresh-canonical-layout-candidate')
+        if ipv4:
+            want=sys.modules['cd49dipv4'].ADAPTERS['oracle9' if oracle else 'debian13' if fresh13 else 'debian12']
+            require(sockets.get('fallback_unused_verified') is True and r.get('ipv4_identity')==sys.modules['cd49dipv4'].identity(p,oracle),
+                    'IPv4 identity or reserved port not verified')
+        require(plan['adapter']==want,'fresh managed adapter required')
         require(r['nginx']['canonical_roundtrip'],'fresh subscription roundtrip failed')
     deps=r['dependency']
-    require(deps and all(v['load']=='not-found' for v in deps['firewall_units'].values()),'unexpected firewall service state')
-    require(deps['iptables_backend']=={'iptables':'nf_tables','ip6tables':'nf_tables'},'iptables backend changed')
-    # No global package installation or service mask. Private extraction only.
-    require(not deps['nft_executable'] and deps['nftables_config_kind']=='absent','dependency baseline changed')
-    sim=deps['apt_simulation']
-    require(sim and sim['status']=='parsed-review-required' and sim['no_upgrade_or_removal'] and set(sim['new_packages'])==EXPECTED_PKGS and sim['nftables_in_plan'],'dependency simulation changed')
+    if oracle:
+        require(deps and deps['path']=='/usr/sbin/nft' and sockets['fallback_candidate']==9000
+                and r['meter_dry_run'] and r['meter_dry_run']['native_check'] is True,
+                'Oracle native dependency or dry run failed')
+    else:
+        require(deps and all(v['load']=='not-found' for v in deps['firewall_units'].values()),'unexpected firewall service state')
+        require(deps['iptables_backend']=={'iptables':'nf_tables','ip6tables':'nf_tables'},'iptables backend changed')
+        # No global package installation or service mask. Private extraction only.
+        require(not deps['nft_executable'] and deps['nftables_config_kind']=='absent','dependency baseline changed')
+        sim=deps['apt_simulation']
+        require(sim and sim['status']=='parsed-review-required' and sim['no_upgrade_or_removal'] and set(sim['new_packages'])==EXPECTED_PKGS and sim['nftables_in_plan'],'dependency simulation changed')
     m=plan['meter_candidate']
     c={'schema':rt.SCHEMA,'interface':m['interface']['name'],'ports':m['protocol_ports'],'fallback':sockets['fallback_candidate'],
-       'policy':t['billing'],'nft':'','adapter':plan['adapter']}
+       'policy':t['billing'],'nft':deps['path'] if oracle else '','adapter':plan['adapter']}
+    if ipv4:c['ipv4_identity']=r['ipv4_identity']
     rt.live_bindings(c)
     return c
 
@@ -175,10 +193,12 @@ def install(t,sources):
         require(all((UNITDIR/n).read_bytes()==v for n,v in UNIT_CONTENT.items()),'installed unit differs')
         return dict(installed_report(t),action='already-installed',global_packages_changed=False,timer_active=True)
     c=preflight(t)
-    for p in (rt.ROOT.parent,rt.DATA.parent,UNITDIR,BACKUP):checked_parent(p)
+    oracle=t.get('cd49c_fresh') is True
+    backup_root=rt.DATA.parent if oracle else BACKUP
+    for p in (rt.ROOT.parent,rt.DATA.parent,UNITDIR,backup_root):checked_parent(p)
     for p in (rt.ROOT,rt.DATA,UNITDIR/SERVICE,UNITDIR/TIMER):
         require(not os.path.lexists(p),'existing path conflict')
-    backup=BACKUP/('vpn-cd47c-'+str(uuid.uuid4()))
+    backup=backup_root/('vpn-cd47c-'+str(uuid.uuid4()))
     backup.mkdir(mode=0o700)
     exclusive(backup/'preflight.json',rt.encode(c))
     owned_dirs=[];owned_units=[];native_attempted=False;phase='backup'
@@ -189,9 +209,17 @@ def install(t,sources):
                    'state':'in-progress','global_packages_changed':False})
     try:
         journal(phase)
-        for n in ('iptables-save','ip6tables-save'):
+        if oracle:
+            import cd49coracle as ol, cd47prepare as prep, deployment as audit
+            native=ol.native(prep.native_probe(),audit)
+            exclusive(backup/'rpm-before.txt',ol.snapshot(rt))
+            exclusive(backup/'native-nft.json',rt.encode(native))
+            save_names=tuple(n+'-save' for n,v in native['iptables'].items() if v=='nf_tables')
+        else:
+            save_names=('iptables-save','ip6tables-save')
+            exclusive(backup/'dpkg-before.txt',rt.command(['/usr/bin/dpkg-query','-W']))
+        for n in save_names:
             exclusive(backup/(n+'.txt'),rt.command([n]))
-        exclusive(backup/'dpkg-before.txt',rt.command(['/usr/bin/dpkg-query','-W']))
         phase='stage-runtime'
         journal(phase)
         for p in (rt.ROOT,rt.DATA):
@@ -200,7 +228,7 @@ def install(t,sources):
         for n,s in sources.items():exclusive(rt.ROOT/(n+'.py'),s.encode())
         phase='private-dependencies'
         journal(phase)
-        deps=fetch_private(c,backup)
+        deps={} if oracle else fetch_private(c,backup)
         rt.persist(rt.DATA/'config.json',c)
         rt.attach(c)
         phase='native-dry-run'
@@ -219,7 +247,10 @@ def install(t,sources):
             ledger=billing.new_ledger(c['interface'],c['policy'],reading,int(time.time()))
             rt.persist(rt.DATA/'usage.json',ledger)
         require(before==other_rules(c),'unrelated ruleset changed during activation')
-        require((backup/'dpkg-before.txt').read_bytes()==rt.command(['/usr/bin/dpkg-query','-W']),'global package state changed')
+        if oracle:
+            require((backup/'rpm-before.txt').read_bytes()==ol.snapshot(rt),'global RPM state changed')
+        else:
+            require((backup/'dpkg-before.txt').read_bytes()==rt.command(['/usr/bin/dpkg-query','-W']),'global package state changed')
         phase='schedule'
         journal(phase)
         for n,data in UNIT_CONTENT.items():
@@ -232,11 +263,15 @@ def install(t,sources):
         for n in ('xray.service','sing-box.service','nginx.service'):
             require(rt.command(['systemctl','is-active',n]).strip()==b'active','core service not active')
         require(before==other_rules(c),'unrelated ruleset changed during final verification')
+        if oracle:
+            require((backup/'rpm-before.txt').read_bytes()==ol.snapshot(rt),'global RPM state changed')
+            require(ol.native(prep.native_probe(),audit,table_present=True)==native,'native nft or firewall baseline changed')
         rt.persist(rt.DATA/'installed.json',{'schema':SCHEMA,'source_hashes':{n:hashlib.sha256(s.encode()).hexdigest() for n,s in sources.items()}})
         result.update(rt.run_action('status'),schema=SCHEMA,action='install',complete=True,
                       adapter=c['adapter'],subscription_publication_gate='separate-review-required',
                       private_dependencies=deps,native_dry_run_passed=True,timer_active=True,
                       unrelated_rules_unchanged=True,global_packages_changed=False)
+        if oracle:result['native_dependency']=native
         rt.persist(backup/'transaction.json',{'schema':SCHEMA,'phase':'committed','target':t['alias'],'state':'complete'})
         return result
     except (Exception,KeyboardInterrupt) as e:
@@ -282,6 +317,17 @@ def remote_main(target,action,sources):
 
 def payload(target):
     src={n:(HERE/p).read_text() for n,p in MODULES.items()}
+    if target.get('cd49b_fresh') is True:
+        src['cd49bmanaged']=(HERE/'tools/audit/managed_debian13.py').read_text()
+    if target.get('cd49c_fresh') is True:
+        src['cd49coracle']=(HERE/'tools/lifecycle/oracle9.py').read_text()
+    if target.get('cd49d_ipv4') is True:
+        require(target.get('cd48_fresh') is True,'invalid IPv4 fresh authorization')
+        import importlib.util
+        spec=importlib.util.spec_from_file_location('cd49dvariants',HERE/'tools/lifecycle/ipv4_variants.py')
+        m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+        src['traffic_runtime']=m.runtime(src['traffic_runtime'])
+        src['cd49dipv4']=(HERE/'tools/lifecycle/ipv4_fresh.py').read_text()
     src['cd47install']=Path(__file__).read_text()
     code='import sys,types,json\n'
     for n,s in src.items():

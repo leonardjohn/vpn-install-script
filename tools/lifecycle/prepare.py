@@ -24,7 +24,10 @@ MODULES={'cd47audit':'tools/audit/deployment.py',
          'cd47plan':'tools/lifecycle/plan.py',
          'cd47billing':'tools/lifecycle/billing_cycle.py',
          'cd47usage':'tools/traffic/usage.py',
-         'cd47meter':'tools/traffic/port_meter.py'}
+         'cd47meter':'tools/traffic/port_meter.py',
+         'cd49bmanaged':'tools/audit/managed_debian13.py',
+         'cd49coracle':'tools/lifecycle/oracle9.py',
+         'cd49dipv4':'tools/lifecycle/ipv4_fresh.py'}
 
 def module(name):
     if name in sys.modules:
@@ -129,7 +132,11 @@ def package_simulation(p):
 ENGINE_LAYOUTS={
 'managed-pre6-canonical-layout-candidate':('/etc/vpn-deploy/engine/xray/config.json','/etc/vpn-deploy/engine/sing-box/config.json'),
 'managed-cd48-fresh-canonical-layout-candidate':('/etc/vpn-deploy/engine/xray/config.json','/etc/vpn-deploy/engine/sing-box/config.json'),
+'managed-cd49b-fresh-canonical-layout-candidate':('/etc/vpn-deploy/engine/xray/config.json','/etc/vpn-deploy/engine/sing-box/config.json'),
+'managed-cd49c-oracle9-fresh-canonical-layout-candidate':('/etc/vpn-deploy/engine/xray/config.json','/etc/vpn-deploy/engine/sing-box/config.json'),
 'legacy-debian13-path-adapter-candidate':('/usr/local/etc/xray/config.json','/etc/sing-box/config.json')}
+for platform_name in ('debian12','debian13','oracle9'):
+    ENGINE_LAYOUTS['managed-cd49d-'+platform_name+'-ipv4-fresh-canonical-layout-candidate']=ENGINE_LAYOUTS['managed-cd48-fresh-canonical-layout-candidate']
 XRAY_TYPES={'REALITY':'vless','XHTTP':'vless','TROJAN':'trojan','VMESS':'vmess'}
 SING_TYPES={'ANYTLS':'anytls','SS':'shadowsocks','HY2':'hysteria2','TUIC':'tuic'}
 
@@ -205,9 +212,14 @@ def nginx_check(p,adapter):
 
 def preparation(p,target):
     a,planner,billing=(module(n) for n in ('cd47audit','cd47plan','cd47billing'))
-    audit=a.audit(p)
+    fresh13=target.get('cd49b_fresh') is True
+    oracle=target.get('cd49c_fresh') is True
+    ipv4=target.get('cd49d_ipv4') is True
+    require(not (fresh13 and oracle) and (not (fresh13 or oracle or ipv4) or target.get('cd48_fresh') is True))
+    audit=module('cd49bmanaged').verified_report(a,p,**({'allow_ipv4':True} if ipv4 else {})) if fresh13 else a.audit(p)
     candidate=planner.target_plan({'target':target['alias'],'mode':target['ssh_mode'],'report':audit},
-                                  allow_fresh_managed=target.get('cd48_fresh') is True)
+                                  allow_fresh_managed=target.get('cd48_fresh') is True,
+                                  allow_debian13_fresh=fresh13, allow_oracle9_fresh=oracle,allow_ipv4_fresh=ipv4)
     adapter=candidate['adapter']
     meter=candidate.get('meter_candidate')
     failures=[]
@@ -223,12 +235,13 @@ def preparation(p,target):
         report.update(complete=False,blockers=['live-audit-or-adapter-not-verified'],probe_errors=failures)
         return report
     ports=meter['protocol_ports']
-    report['dependency']=probe('dependency',lambda:package_simulation(p))
+    report['dependency']=probe('dependency',lambda:module('cd49coracle').native(p,a) if oracle else package_simulation(p))
     x,s=ENGINE_LAYOUTS[adapter]
     report['engine_config']=probe('engine_config',lambda:{
        'xray':dict(engine_inbounds(p,x,XRAY_TYPES,ports,'xray'),service_command_matches=effective_exec(p,'xray.service',x)),
        'sing_box':dict(engine_inbounds(p,s,SING_TYPES,ports,'sing-box'),service_command_matches=effective_exec(p,'sing-box.service',s))})
-    sockets=report['socket_exclusions']=probe('socket_exclusions',lambda:socket_exclusions(p,ports))
+    sockets=report['socket_exclusions']=probe('socket_exclusions',lambda:module('cd49dipv4').socket_exclusions(p,a,ports,oracle) if ipv4 else socket_exclusions(p,ports))
+    if ipv4:report['ipv4_identity']=probe('ipv4_identity',lambda:module('cd49dipv4').identity(p,oracle))
     report['nginx']=probe('nginx_config_test',lambda:nginx_check(p,adapter))
     blockers={'backup-rollback-and-write-transaction-not-authorized','quota-enforcement-not-authorized'}
     dependency=report['dependency']
@@ -238,7 +251,7 @@ def preparation(p,target):
         if not sim or not sim.get('no_upgrade_or_removal') or not sim.get('nftables_in_plan'):
             blockers.add('package-simulation-not-clean-or-unverified')
         blockers.add('nftables-service-activation-must-be-prevented-by-reviewed-install-transaction')
-    if not dependency or any(u.get('load')=='unknown' for u in dependency['firewall_units'].values()):
+    if not dependency or (not oracle and any(u.get('load')=='unknown' for u in dependency['firewall_units'].values())):
         blockers.add('existing-firewall-service-state-unverified')
     if audit['traffic']['presence']!='absent':blockers.add('traffic-table-absence-unverified')
     eng=report['engine_config']

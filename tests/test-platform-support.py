@@ -50,7 +50,7 @@ class PlatformSupportTests(unittest.TestCase):
     def test_unsupported_os_and_architecture_pairs_are_rejected(self):
         cases = (
             ('ID=ol\nVERSION_ID="9.8"\n', 'x86_64'),
-            ('ID=debian\nVERSION_ID="13"\n', 'x86_64'),
+            ('ID=debian\nVERSION_ID="14"\n', 'x86_64'),
             ('ID=debian\nVERSION_ID="12"\n', 'aarch64'),
         )
         for release, arch in cases:

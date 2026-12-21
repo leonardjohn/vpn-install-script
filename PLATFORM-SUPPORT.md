@@ -1,6 +1,27 @@
-# CD3 platform support and verification status
+# Platform support and verification status
 
-## Fresh installation matrix
+## CD4.9 combined fresh deployment (current candidate)
+
+| Platform | Architecture | Entry point | Domain / IPv4 mode |
+|---|---|---|---|
+| Debian 12 | AMD64 | `install-vpn.sh` | Both candidates |
+| Debian 13 | AMD64 | `install-vpn.sh` | Both candidates; opt-in staged certificate adapter |
+| Oracle Linux 9 (9.x) | ARM64 | `install-vpn.sh` | Both candidates; narrow native nft/RPM/firewall requirements |
+
+All six native acceptance tests remain pending. Do not infer eligibility from
+provider name or the platform check alone. The installer refuses existing
+deployments; Oracle images with active or boot-enabled recognized firewall
+managers are refused without altering them. Do not disable security controls
+to qualify. Domain and IPv4 modes have different certificate/REALITY
+requirements. See [CD4.9 consolidated scope and review](docs/CD4.9-FINAL-REVIEW.md),
+[Oracle requirements](docs/CD4.9C-ORACLE9.md), and [IPv4 requirements](docs/CD4.9D-IPV4.md).
+
+## Historical CD3 core and management scope
+
+The following records describe the earlier CD3 release and its tested
+baselines, not the expanded CD4.9 combined candidate.
+
+### Historical fresh installation matrix
 
 | Platform | OS package manager | Architecture | Fresh installer | Status |
 |---|---|---|---|---|

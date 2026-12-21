@@ -8,6 +8,7 @@ import hashlib
 import importlib
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import stat
@@ -21,6 +22,10 @@ DATA = Path('/var/lib/vpn-deploy-traffic')
 SCHEMA = 'cd4.8b-control-v1'
 PATH = '/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/sbin:/usr/local/bin'
 HASHES = {'deployment': '38e2cebcb88f87babb20ec6bce7b9131b9801b1805e8c4d0bed58d60a76a16cf', 'billing_cycle': 'd8f549a11e1df6f4fce0fdccd63fae07fd2602ff57738f5fa750686af8b44213', 'port_meter': '0d405d6fdee1dea8cb4d9bbade1dd58d5b8f0a07ed31581c770e504c006a4d5a', 'usage': '48c28b89e08fba176cf91564fb1e625c95d7ebb56232f05d77169b3d84ee6b58', 'traffic_runtime': '944c6aae41ae3ca4709573dc118ba82bdd5ee153963869179bbf5efa269894a2', 'quota': '5dadba0677c474f1912701690e941a1717754ffc1fbf3ebd40b05ae0b4163b75', 'subscription_layout': '1395ae32781157ffb89057eeaecf3564a1717e93cf945a0f36d7679fb941c6d8', 'subscription_publisher': '568c127c343b76dca9d502d0fb6134aa579cd8e81cb54d5f2b8e9f2f8d508847'}
+ORACLE_PUB_HASHES = {'subscription_layout': '7099b1886e8fc346ad4d3534ab0ac0e6d6c77fb54705aa837e4763386b7a9e3c', 'subscription_publisher': 'd444436c1933a12f76c8a2f3b2f3c4f6c5c7ea548dff30b82dafeb420e363184'}
+IPV4_RUNTIME_HASH = '6f373222c2d42ae98b955f3f585119beb6129b2206f7f001232f24b00bbd7b2d'
+IPV4_DEBIAN_PUB_HASHES = {'subscription_layout': '1f43ceef66bcf412bf70a963e708c8ec6c0e1d0538b57e52cdee6350dccd42e8', 'subscription_publisher': '92a06e23a95da0f7f3ded0b8eed8adb4899565b83ca624c164ab31862f83424e'}
+IPV4_ORACLE_PUB_HASHES = {'subscription_layout': '4f83b7100fea3152ceb210cd1a61a2fb7d142208b67911005a2f3b8a4f346557', 'subscription_publisher': '3760a1ced056a4031722905aeda50c2178883bd1d3c616cd8391d1d895c8e732'}
 OLD = ('usage','port_meter','quota')
 NEW = ('deployment','billing_cycle','port_meter','usage','traffic_runtime')
 PUB = ('subscription_layout','subscription_publisher')
@@ -57,13 +62,56 @@ def verify_modules(names):
         require(hashlib.sha256(read(ROOT/(n+'.py'))).hexdigest()==HASHES[n],
                 'unrecognized installed module; review release identity')
 
+def ipv4_adapter():
+    c=json.loads(read(DATA/'config.json'))
+    release={}
+    for line in Path('/etc/os-release').read_text().splitlines():
+        if '=' in line and not line.startswith('#'):
+            k,v=line.split('=',1);release[k]=v.strip('"').strip("'")
+    system,version,arch=release.get('ID'),release.get('VERSION_ID',''),platform.machine()
+    oracle=system=='ol' and bool(re.fullmatch(r'9(?:\.[0-9]+)+',version)) and arch=='aarch64'
+    debian=system=='debian' and version in ('12','13') and arch=='x86_64'
+    require(oracle or debian,'IPv4 runtime platform mismatch')
+    want='managed-cd49d-'+('oracle9' if oracle else 'debian'+version)+'-ipv4-fresh-canonical-layout-candidate'
+    require(c.get('adapter')==want and c.get('fallback')==(9000 if oracle else 9443)
+            and isinstance(c.get('ipv4_identity'),dict) and set(c['ipv4_identity'])=={'server_address','ca_sha256'},
+            'IPv4 runtime adapter mismatch')
+    nft=c.get('nft')
+    require(nft=='/usr/sbin/nft' if oracle else nft in (str(ROOT/'deps/usr/sbin/nft'),str(ROOT/'deps/sbin/nft')),'IPv4 nft identity mismatch')
+    return oracle
+
+def verify_publisher(ipv4_runtime=False):
+    actual={n:hashlib.sha256(read(ROOT/(n+'.py'))).hexdigest() for n in PUB}
+    if ipv4_runtime:
+        want=IPV4_ORACLE_PUB_HASHES if ipv4_adapter() else IPV4_DEBIAN_PUB_HASHES
+        require(actual==want,'unrecognized or mixed IPv4 publisher source')
+        return
+    if actual=={n:HASHES[n] for n in PUB}:return
+    require(actual==ORACLE_PUB_HASHES,'unrecognized or mixed publisher source')
+    c=json.loads(read(DATA/'config.json'))
+    require(c.get('adapter')=='managed-cd49c-oracle9-fresh-canonical-layout-candidate'
+            and c.get('nft')=='/usr/sbin/nft' and c.get('fallback')==9000,
+            'Oracle publisher requires matching fresh adapter')
+    # Verify actual target platform, not solely metadata controlled by a caller.
+    release={}
+    for line in Path('/etc/os-release').read_text().splitlines():
+        if '=' in line and not line.startswith('#'):
+            k,v=line.split('=',1);release[k]=v.strip('"').strip("'")
+    require(release.get('ID')=='ol' and bool(re.fullmatch(r'9(?:\.[0-9]+)+',release.get('VERSION_ID','')))
+            and platform.machine()=='aarch64','Oracle publisher platform mismatch')
+
 def identify():
     private_dir(ROOT);private_dir(DATA)
     marker=DATA/'installed.json'
     ledger=json.loads(read(DATA/'usage.json'))
     if os.path.lexists(marker):
-        verify_modules(NEW)
-        expected={'schema':'cd4.7c-install-v1','source_hashes':{n:HASHES[n] for n in NEW}}
+        digest=hashlib.sha256(read(ROOT/'traffic_runtime.py')).hexdigest()
+        ipv4_runtime=digest==IPV4_RUNTIME_HASH
+        if ipv4_runtime:
+            ipv4_adapter()
+            verify_modules(tuple(n for n in NEW if n!='traffic_runtime'))
+        else:verify_modules(NEW)
+        expected={'schema':'cd4.7c-install-v1','source_hashes':{n:(IPV4_RUNTIME_HASH if n=='traffic_runtime' and ipv4_runtime else HASHES[n]) for n in NEW}}
         require(json.loads(read(marker))==expected,'unrecognized CD4.7 identity')
         require(ledger.get('schema')==3,'unrecognized CD4.7 ledger schema')
         require(not any(os.path.lexists(DATA/n) for n in GATES),'unexpected quota state on CD4.7')
@@ -71,7 +119,7 @@ def identify():
         pub=[os.path.lexists(ROOT/(n+'.py')) for n in PUB]
         if any(pub):
             require(all(pub),'partial CD4.7 publisher')
-            verify_modules(PUB)
+            verify_publisher(ipv4_runtime)
         return 'cd4.7',all(pub)
     verify_modules(OLD)
     require(ledger.get('schema')==2,'unrecognized CD4.5 ledger schema')

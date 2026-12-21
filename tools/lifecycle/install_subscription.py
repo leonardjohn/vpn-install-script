@@ -64,6 +64,18 @@ sys.exit(0 if result.get('complete') is True else 1)
 def payload(target):
     base={n:hashlib.sha256((ROOT/p).read_bytes()).hexdigest() for n,p in BASE.items()}
     new={n:(ROOT/p).read_text() for n,p in NEW.items()}
+    if target.get('cd49c_fresh') is True:
+        if target.get('cd48_fresh') is not True or target.get('cd49b_fresh') is True:
+            raise ValueError('invalid Oracle fresh publication authorization')
+        spec=importlib.util.spec_from_file_location('cd49c_oracle_publisher',ROOT/'tools/lifecycle/oracle_publisher.py')
+        m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+        new=m.variants(new)
+    if target.get('cd49d_ipv4') is True:
+        if target.get('cd48_fresh') is not True:raise ValueError('invalid IPv4 fresh publication authorization')
+        spec=importlib.util.spec_from_file_location('cd49dvariants',ROOT/'tools/lifecycle/ipv4_variants.py')
+        m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+        base['traffic_runtime']=m.digest(m.runtime((ROOT/BASE['traffic_runtime']).read_text()))
+        new=m.publisher(new,target.get('cd49c_fresh') is True)
     return ("TARGET="+repr(target)+"\nBASE_HASHES="+repr(base)+"\nNEW_SOURCES="+repr(new)+"\n"+BOOTSTRAP).encode()
 
 def dispatch(t,action):

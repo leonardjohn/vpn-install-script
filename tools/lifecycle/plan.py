@@ -68,7 +68,7 @@ def pending_or_traffic(r):
             or traffic['quota_block_marker_present'])
 
 
-def target_plan(record, *, allow_fresh_managed=False):
+def target_plan(record, *, allow_fresh_managed=False, allow_debian13_fresh=False, allow_oracle9_fresh=False, allow_ipv4_fresh=False):
     require(isinstance(record,dict))
     alias,mode = record.get('target'),record.get('mode')
     require(isinstance(alias,str) and ALIAS.fullmatch(alias) and mode in ('root','sudo'))
@@ -91,9 +91,10 @@ def target_plan(record, *, allow_fresh_managed=False):
     os_id,version,machine = platform.get('id'),platform.get('version'),platform.get('machine')
     classification=r.get('classification')
     known_platform=(os_id,machine)==('debian','x86_64') and version in ('12','13')
+    oracle=(os_id=='ol' and machine=='aarch64' and isinstance(version,str) and bool(re.fullmatch(r'9(?:\.[0-9]+)+',version)))
     adapter='unclassified'
     blockers=[]
-    if (known_platform and version=='12' and classification=='toolkit-compatibility-review'
+    if (not allow_ipv4_fresh and known_platform and version=='12' and classification=='toolkit-compatibility-review'
             and metadata.get('deployment_version')=='0.1.0-pre6'
             and metadata.get('address_mode')=='domain'
             and metadata.get('management_identity')=='absent'
@@ -103,12 +104,22 @@ def target_plan(record, *, allow_fresh_managed=False):
         adapter='managed-pre6-canonical-layout-candidate'
         blockers+=['pre6-add-on-compatibility-validation','verify-canonical-token-protected-subscription-layout',
                    'validate-existing-certificate-lock-and-renewal']
-    elif (allow_fresh_managed and known_platform and version=='12'
+    elif (allow_fresh_managed and not (allow_debian13_fresh and allow_oracle9_fresh) and
+            ((known_platform and not allow_oracle9_fresh and ((version=='12' and not allow_debian13_fresh and
+              metadata.get('management_identity')=='cd3.3.8-hashes-match' and
+              metadata.get('management_version')=='0.1.0-pre10-phase-cd3.3.8')
+             or (version=='13' and allow_debian13_fresh and
+                 metadata.get('management_identity')=='cd4.9.2-debian13-hashes-match' and
+                 metadata.get('management_version')=='0.1.0-pre10-phase-cd4.9.2')))
+             or (oracle and allow_oracle9_fresh and not allow_debian13_fresh
+                 and classification==('toolkit-compatibility-review' if allow_ipv4_fresh else 'cd4.5-preflight-candidate') and tools['nft']
+                 and traffic['presence']=='absent' and traffic['owned_table_present'] is False
+                 and not r['findings']
+                 and metadata.get('management_identity')=='cd3.3.8-hashes-match'
+                 and metadata.get('management_version')=='0.1.0-pre10-phase-cd3.3.8'))
             and classification in ('toolkit-compatibility-review','cd4.5-preflight-candidate')
             and metadata.get('deployment_version')=='0.1.0-pre9.3'
-            and metadata.get('management_identity')=='cd3.3.8-hashes-match'
-            and metadata.get('management_version')=='0.1.0-pre10-phase-cd3.3.8'
-            and metadata.get('address_mode')=='domain' and metadata.get('port_plan')=='standard'
+            and metadata.get('address_mode')==('ipv4' if allow_ipv4_fresh else 'domain') and metadata.get('port_plan')=='standard'
             and not set(r['findings'])-{'nft_missing'}
             and not pending_or_traffic(r)
             and all(paths.get(p)=='file' for p in ('/etc/vpn-deploy/server.env','/etc/vpn-deploy/state.json',
@@ -117,9 +128,16 @@ def target_plan(record, *, allow_fresh_managed=False):
                 '/etc/nginx/conf.d/vpn-deploy.conf'))
             and all(units.get(n,{}).get('active')=='active' and units.get(n,{}).get('enabled')=='enabled'
                     for n in ('xray.service','sing-box.service','nginx.service','vpn-cert-renew.timer'))):
-        adapter='managed-cd48-fresh-canonical-layout-candidate'
-        blockers+=['cd48-native-fresh-install-acceptance-pending']
-    elif (known_platform and version=='13' and classification=='legacy-adoption-review'
+        adapter=('managed-cd49c-oracle9-fresh-canonical-layout-candidate' if oracle else
+                 'managed-cd49b-fresh-canonical-layout-candidate' if version=='13'
+                 else 'managed-cd48-fresh-canonical-layout-candidate')
+        if allow_ipv4_fresh:
+            adapter='managed-cd49d-'+('oracle9' if oracle else 'debian'+version)+'-ipv4-fresh-canonical-layout-candidate'
+        blockers+=['cd49d-native-ipv4-fresh-install-acceptance-pending' if allow_ipv4_fresh else
+                   'cd49c-native-fresh-install-acceptance-pending' if oracle else
+                   'cd49b-native-fresh-install-acceptance-pending' if version=='13'
+                   else 'cd48-native-fresh-install-acceptance-pending']
+    elif (not allow_fresh_managed and not allow_debian13_fresh and not allow_oracle9_fresh and not allow_ipv4_fresh and known_platform and version=='13' and classification=='legacy-adoption-review'
             and paths.get('/etc/vpn-deploy')=='absent'
             and paths.get('/usr/local/etc/xray/config.json')=='file'
             and paths.get('/etc/sing-box/config.json')=='file'):

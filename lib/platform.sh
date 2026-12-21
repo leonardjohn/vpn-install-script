@@ -11,9 +11,9 @@ platform_detect() {
   PLATFORM_ARCH=$(uname -m)
 
   case "$PLATFORM_ID:$PLATFORM_VERSION:$PLATFORM_ARCH" in
-    debian:12:x86_64)
+    debian:12:x86_64|debian:13:x86_64)
       PLATFORM_FAMILY=debian
-      PLATFORM_LABEL='Debian 12 amd64'
+      PLATFORM_LABEL="Debian ${PLATFORM_VERSION} amd64"
       NGINX_USER=www-data
       NGINX_GROUP=www-data
       NGINX_DEFAULT_SITE=/etc/nginx/sites-enabled/default
@@ -36,7 +36,7 @@ platform_detect() {
       BASE_PACKAGES=(ca-certificates curl unzip jq file openssl iproute socat kmod python3 policycoreutils policycoreutils-python-utils libselinux-utils)
       ;;
     *)
-      echo "Unsupported platform: ${PLATFORM_ID}:${PLATFORM_VERSION}:${PLATFORM_ARCH}. Supported: Debian 12 x86_64 and Oracle Linux 9 aarch64." >&2
+      echo "Unsupported platform: ${PLATFORM_ID}:${PLATFORM_VERSION}:${PLATFORM_ARCH}. Supported adapters: Debian 12/13 x86_64 (13 fresh candidate) and Oracle Linux 9 aarch64." >&2
       return 1
       ;;
   esac

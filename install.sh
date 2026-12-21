@@ -17,6 +17,10 @@ elif (( $# != 0 )); then
 fi
 need_root
 platform_detect || die 'Unsupported or incomplete host platform.'
+if [[ "$PLATFORM_FAMILY" == debian && "$PLATFORM_VERSION" == 13 ]]; then
+  [[ "${VPN_CD49B_FRESH:-}" == 1 && $# == 2 && "$1" == --config ]] ||
+    die 'Debian 13 is a fresh combined-install candidate; use install-vpn.sh.'
+fi
 if (( resume_nginx )); then
   [[ "$PLATFORM_FAMILY" == oracle ]] || die 'Nginx retry is Oracle-only.'
   for cmd in python3 ss openssl nginx rpm cmp semanage getenforce; do
@@ -244,6 +248,9 @@ install -d -m 0700 "$STATE/scripts"
 install -d -m 0750 -g vpncert "$TLS" "$TLS/shared"
 install -m 0600 "$CONFIG" "$STATE/server.env"
 install -m 0600 "$HERE"/scripts/{certificates.py,config_reader.py,validate-server-config.py,render_subscriptions.py,vpnctl-info.py,bbr.py,vpn_dns.py} "$STATE/scripts/"
+if [[ "$PLATFORM_FAMILY" == debian && "$PLATFORM_VERSION" == 13 ]]; then
+  /usr/bin/python3 -I -B "$HERE/scripts/stage-debian13-cert.py" "$STATE/scripts/certificates.py"
+fi
 install -m 0600 "$HERE/tools/lifecycle/traffic_control.py" "$STATE/scripts/traffic-control.py"
 install -m 0700 "$HERE/scripts/vpn-sub" "$STATE/scripts/vpn-sub"
 install -m 0700 "$HERE/scripts/vpnctl" "$STATE/scripts/vpnctl"
@@ -363,7 +370,9 @@ from pathlib import Path
 state=Path(sys.argv[1])
 names=("certificates.py", "vpn_dns.py", "vpn-dns", "vpnctl-info.py")
 components={name:hashlib.sha256((state/"scripts"/name).read_bytes()).hexdigest() for name in names}
-metadata={"version":"0.1.0-pre10-phase-cd3.3.8", "deployment_version":"0.1.0-pre9.3", "components":components}
+# Preserve historical component version on the old platforms.
+version="0.1.0-pre10-phase-cd4.9.2" if components["certificates.py"]=="18fafd227a8e5e1e6610c5aa6ef4b17e4ca47a2171aabe594bfedd5c9949fce7" else "0.1.0-pre10-phase-cd3.3.8"
+metadata={"version":version, "deployment_version":"0.1.0-pre9.3", "components":components}
 path=state/"component-state.json"
 fd=os.open(path, os.O_WRONLY|os.O_CREAT|os.O_EXCL, 0o600)
 with os.fdopen(fd,"w") as file:

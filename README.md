@@ -1,4 +1,4 @@
-# VPN Deployment Toolkit v0.1.0-pre10 — CD3 multi-platform candidate
+# VPN Deployment Toolkit — CD4.9 consolidated release candidate
 
 **CD3.3.8 validation candidate.** Native fixture regression passed on Oracle Linux 9.8 ARM64 (200/200) and Debian 12 amd64 (203/203). See [verification and limitations](docs/CD3.3.8-VERIFICATION.md) and [corrective changes](README-UPDATE.md). CD3.3.8 has not completed a native fresh-install acceptance test.
 
@@ -8,34 +8,68 @@
 
 **CD4.8A candidate:** [Unified fleet traffic control and opt-in combined fresh installation](docs/CD4.8A-UNIFIED.md). Existing VPS runtime files are unchanged; combined Debian 12 installation requires native acceptance.
 
-## Supported fresh-install platforms
+**CD4.9 consolidated candidate:** [release scope, acceptance status and future installation runbook](docs/CD4.9-FINAL-REVIEW.md). The recommended fresh entry point is `install-vpn.sh`: interactive or protected config, explicit billing, core VPN + traffic accounting + subscription usage publication. Both domain mode and [IPv4/private-CA mode](docs/CD4.9D-IPV4.md) are available as candidates. Existing deployments are not changed.
 
-- **Debian 12 amd64** (`x86_64`) using APT and the `www-data` Nginx account.
-- **Oracle Linux 9 ARM64** (`aarch64`) using DNF, the `nginx` account, Oracle's system CA bundle and SELinux file-context integration.
+## Combined fresh-install candidates
 
-The installer detects the exact OS/version/architecture pair and refuses other combinations. The Debian path retains its existing package set and service layout. Oracle support is implemented as a platform adapter; it does not use the Debian package manager.
+| Platform | Domain mode (ACME) | Public IPv4 mode (private CA) |
+|---|---|---|
+| Debian 12 AMD64 | Candidate | Candidate |
+| Debian 13 AMD64 | Candidate | Candidate |
+| Oracle Linux 9 ARM64 (9.x) | Candidate — narrow nft/firewall baseline | Candidate — same baseline |
+
+Native fresh-install acceptance for all six combinations remains pending.
+The supported pair is based on OS, version, architecture and host eligibility,
+not the VPS provider's brand. Unsupported or already deployed hosts are
+refused by the combined installer. The previous core-only installer and
+the earlier Debian 12 traffic wrapper remain separate, narrower entry points.
+See [platform support](PLATFORM-SUPPORT.md) and the [Oracle prerequisites](docs/CD4.9C-ORACLE9.md).
 
 ## Important Oracle prerequisite: QR encoder
 
 The installer requires `qrencode` for the existing subscription QR export feature. It does not enable third-party repositories automatically. If `qrencode` is not already installed or available from an enabled trusted Oracle Linux repository, preflight stops before package installation. Oracle documents `oracle-epel-release-el9` as the release package for its EPEL mirror; EPEL is separate from the core BaseOS/AppStream repositories. Review your repository policy before enabling it. See [Oracle repository documentation](https://docs.oracle.com/en/operating-systems/oracle-linux/software-management/sfw-mgmt-AvailableYumRepositories.html) and [Oracle EPEL release packages](https://public-yum.oracle.com/getting-started.html).
 
-## Installation
+## Installation on a future disposable VPS
 
-Verify the release ZIP against its SHA256 manifest, extract it on a fresh supported VPS, and run:
-
-```bash
-sudo bash install.sh
-```
-
-For unattended installation, prepare a protected config file and run:
+Verify the release and extract the source on a genuinely unused, eligible host.
+For the combined CD4.9 candidate, use:
 
 ```bash
-sudo bash install.sh --config /path/to/server.env
+bash install-vpn.sh --platform-check
+sudo bash install-vpn.sh --check
+# Only after successful preflight and deliberate authorization:
+sudo bash install-vpn.sh
 ```
 
-The installer refuses existing managed deployments, existing independent Nginx configurations, Apache/httpd, existing engine binaries that do not exactly match the pins, occupied ports and unsupported platform pairs. It does not change firewalld, nftables, iptables, UFW or Oracle Cloud security lists. It reports the required ports for the operator to authorize separately.
+Select domain or IPv4, enter the billing policy and review the inputs. The
+check does not install, and the interactive install requires typing INSTALL.
+For unattended mode edit the appropriate protected example under `config/`,
+then supply all billing fields explicitly:
 
-On Oracle Linux, SELinux remains enabled. The installer adds narrow persistent file-context rules for the TLS directory and subscription content, applies them with `restorecon`, and removes only rules it created if the installation rolls back. It refuses to continue if SELinux is enabled but the required policy tools are unavailable.
+```bash
+sudo bash install-vpn.sh --config /root/vpn-new.env \
+  --quota-bytes 200000000000 --reset-day 1 --timezone UTC --check
+# Replace the illustrative quota/cycle with the actual provider policy.
+# Only on an eligible unused test VPS after affirmative review:
+sudo bash install-vpn.sh --config /root/vpn-new.env \
+  --quota-bytes 200000000000 --reset-day 1 --timezone UTC --confirm-install
+```
+
+See [domain requirements](docs/CD4.9C-ORACLE9.md) and
+[IPv4 requirements and CA export/import](docs/CD4.9D-IPV4.md). Do not
+run this on an existing VPN host or disable a firewall to pass the gate.
+The counter-only addon creates only its own traffic table and does not
+alter unrelated firewall policy or provider security lists; fresh quotas
+are display/accounting limits, not hard enforcement. Oracle requires its
+existing native nftables RPM and inactive, non-enabled recognized firewall
+managers; default images may refuse. SELinux remains enabled where active.
+
+The legacy `install.sh` command is the core-only path for its existing
+Debian 12 and Oracle 9 scope; Debian 13 is explicitly gated through the
+combined frontend's staged adapter. It does not configure CD4.9's full
+traffic and subscription usage lifecycle by itself. The historical
+`install-with-traffic.sh` wrapper remains a narrower Debian 12 domain
+candidate; use `install-vpn.sh` for the new platform/mode choices.
 
 ## Existing deployment upgrade
 

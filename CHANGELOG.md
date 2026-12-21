@@ -1,3 +1,34 @@
+# CD4.9 consolidated release candidate — 2026-12-21
+
+- Consolidate CD4.9A/B/C/D source and update README, platform support and the dedicated command reference to use the combined frontend on eligible new VPSs.
+- Add a consolidated development review and future native acceptance checklist covering all six platform/address-mode candidates. Rerun the 506 selected regression tests successfully.
+- Documentation-only consolidation relative to CD4.9D; historical runtime/management identities are preserved. No production deployment, native fresh-install acceptance, or GitHub push performed.
+
+# CD4.9D IPv4 combined fresh-deployment candidate — 2026-12-21
+
+- Add explicit domain/IPv4 mode to the one-click frontend for Debian 12/13 AMD64 and Oracle Linux 9 ARM64; IPv4 requires a public IP, private CA, external verified REALITY DNS target and no Cloudflare inputs.
+- Add fresh-only planner, preparation, counter and publisher adapters with exact source hashes, unused fallback exclusion and pinned private CA/IP loopback HTTPS identity. Preserve all historical installed runtime source bytes.
+- Add IPv4 example, command reference and isolated TLS/regression tests. Do not disable verification, change global CA trust, or arm enforcement. Native fresh installs and client trust acceptance remain deferred; no remote mutations.
+
+# CD4.9C Oracle Linux 9 ARM64 combined fresh-deployment candidate — 2026-12-21
+
+- Extend the provider-neutral fresh frontend with Oracle platform detection and the SELinux-compatible local fallback 9000; retain Debian 9443 and strict explicit billing.
+- Add a read-only native RPM/nft identity and firewall gate, fresh-only canonical planner, isolated counter activation with RPM/ruleset invariants and rollback. Refuse active or enabled host firewall managers without changing them.
+- Derive an Oracle-specific publisher variant with Python 3.9 annotations, native CA bundle and narrowly scoped SELinux-labelled Nginx include; preserve original installed runtime and publisher source hashes. Unified controller verifies the exact alternate pair only on the matching fresh Oracle adapter.
+- Native end-to-end acceptance on all three platforms and active-firewall coexistence remain deferred. No existing VPS or GitHub mutation. Update the command reference and add isolated regression fixtures.
+
+# CD4.9B Debian 13 fresh-deployment candidate — 2026-12-21
+
+- Extend the opt-in combined installer to Debian 13 amd64 using a digest-verified, atomically staged CA-bundle helper variant and a distinct managed-component identity.
+- Add explicit fresh-only audit, plan and traffic-preparation scope with the same strict package, firewall, service and listener validation. Historical certificate source, installed traffic runtime/publisher hashes, existing command controller and upgrade payload remain unchanged.
+- Add Debian 13 integration fixtures and an updated native acceptance runbook. Native fresh-install validation is deferred for Debian 12 and 13; Oracle combined and IPv4-only remain pending. No remote mutations.
+
+# CD4.9A provider-neutral fresh deployment candidate — 2026-12-21
+
+- Add opt-in `install-vpn.sh` with automatic platform detection, provider-neutral interactive prompts, strict private unattended config and explicit billing policy.
+- Retain the existing CD4.8A/B native core, meter and publisher transactions and their separate recovery boundaries. Verify installed management commands, billing policy, VPN health, timers and live subscription loopback TLS after successful native phases.
+- Add a neutral configuration example, fixture tests and native acceptance runbook. Debian 12 amd64 domain/fallback only; native combined and additional platform acceptance remain pending.
+
 # CD4.8A/B existing-fleet acceptance — 2026-12-21
 
 - Consolidate CD4.8A unified control and CD4.8B quota-aware reset into one source update.

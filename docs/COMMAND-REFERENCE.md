@@ -1,25 +1,53 @@
 # VPN Deployment Toolkit — Command Reference
 
-**Edition:** CD4.8A/B existing-fleet acceptance, December 21, 2026.
-**Source baseline:** `2b9c77ea5aa22ce0827531882ae9459ec2c79858` plus cumulative CD4.8A/B source update.
-**Verification:** [Final acceptance record](CD4.8AB-FINAL-ACCEPTANCE.md).
+**Edition:** CD4.9 consolidated release candidate (December 21, 2026).
+**Source baseline:** `dc31926c313ce1784a67a6f32c37209b396a23df` plus cumulative CD4.9 A/B/C/D update.
+**Verification:** [Existing-fleet acceptance](CD4.8AB-FINAL-ACCEPTANCE.md); [CD4.9 candidate review and pending gates](CD4.9-FINAL-REVIEW.md).
 
 Use this guide for day-to-day operations. It describes the commands that
-exist in the verified baseline and CD4.8A/B update. Existing host runtime versions are not changed. In particular,
+exist in the accepted existing-fleet baseline and CD4.9 candidate source.
+Publishing the source does not update any host. In particular,
 the management command is **`vpnctl`**, not `vpnctrl`. There is no
 `vpnctl reset-traffic` subcommand in this edition.
 
+## CD4.9 combined fresh deployment (candidate)
+
+On a new disposable Debian 12/13 AMD64 or Oracle Linux 9 ARM64 VPS, from verified source:
+
+```bash
+bash install-vpn.sh --platform-check
+sudo bash install-vpn.sh --check
+sudo bash install-vpn.sh
+```
+
+The second command performs interactive preflight; the third requires
+typing INSTALL after review. Unattended operation accepts a private
+`--config` with explicit `--quota-bytes`, `--reset-day`, `--timezone`
+and `--check` or `--confirm-install`. Read the
+[CD4.9C platform scope, prerequisites and acceptance runbook](CD4.9C-ORACLE9.md)
+before use. Existing hosts and unsupported platform combinations are refused.
+CD4.9D adds an explicit IPv4/private-CA choice: no Cloudflare token,
+separate verified external REALITY DNS target/SNI, public IP certificate
+identity and pinned publisher trust. Use the
+[IPv4 guide and example](CD4.9D-IPV4.md) for preflight and CA export/import.
+Native acceptance is still pending; do not deploy on existing VPSs.
+See the [combined platform/mode matrix and private configuration examples](CD4.9-FINAL-REVIEW.md).
+`vpnctl ports` retains a legacy false negative for the deliberately
+unused fallback in IPv4 mode; use `vpnctl health` and traffic status.
+
 ## CD4.8B unified traffic commands
 
-From the Mac, use explicit existing SSH aliases/modes. The new controller
+From the Mac, change to your repository checkout first. Use explicit
+existing SSH aliases/modes (no new VPS-side helper is required). The controller
 identifies approved CD4.5 or CD4.7 runtime hashes without installing software
 on the existing VPS. CD4.7 status samples; CD4.5 status reads the saved ledger.
 
 ```bash
+cd ~/git/vpn-install-script
 bash vpn-toolkit.sh --traffic status --target managed-vps:sudo --target legacy-vps:root
 bash vpn-toolkit.sh --traffic publication-status --target managed-vps:sudo --target legacy-vps:root
 # CD4.5 only: check reset eligibility without sampling.
-bash vpn-toolkit.sh --traffic reset-check --target managed-vps:sudo
+bash vpn-toolkit.sh --traffic reset-check --target legacy-vps:root
 bash vpn-toolkit.sh --traffic reset --target managed-vps:sudo --confirm-reset
 bash vpn-toolkit.sh --traffic publish --target managed-vps:sudo --confirm-publish
 ```
@@ -52,15 +80,24 @@ Live unblocked reset and archive checks passed on two CD4.5 hosts.
 Live blocked reset/release and independent CD4.5 HTTPS/client verification
 remain pending; see [final acceptance](CD4.8AB-FINAL-ACCEPTANCE.md).
 
-New managed installs from this source also stage a local helper:
-`sudo vpnctl traffic status`, `sudo vpnctl traffic publication-status`,
-`sudo vpnctl traffic reset-check`, `sudo vpnctl traffic reset --confirm-reset`,
-`sudo vpnctl traffic release --confirm-release` and
-`sudo vpnctl traffic publish --confirm-publish`. Existing management
-installations are not upgraded to this helper. See
-[CD4.8A scope, safety gates and combined fresh-install commands](CD4.8A-UNIFIED.md).
-The fresh wrapper is a candidate for the narrow Debian 12 standard
-domain/fallback layout only; native combined acceptance has not been run.
+New managed installs from this source stage a local helper. For CD4.9
+combined fresh candidates (CD4.7 counter-only backend), use:
+
+```bash
+sudo vpnctl traffic status
+sudo vpnctl traffic publication-status
+# Only after deliberately choosing to reset this server:
+sudo vpnctl traffic reset --confirm-reset
+# Separate explicit publication after a successful reset:
+sudo vpnctl traffic publish --confirm-publish
+```
+
+The local helper has the same backend gates as the Mac controller:
+`reset-check` and `release` are CD4.5-only, not available on a CD4.9
+fresh counter-only backend. Existing management installations are not
+upgraded by this source. The historical `install-with-traffic.sh` wrapper
+remains a narrow Debian 12 domain candidate; `install-vpn.sh` is the
+expanded CD4.9 frontend. Neither has completed native fresh acceptance.
 
 ## Contents
 
@@ -81,7 +118,9 @@ domain/fallback layout only; native combined acceptance has not been run.
 | Command family | Run where | Applies to |
 |---|---|---|
 | `vpnctl`, `vpn-sub`, `vpn-dns` | On a VPS, normally with sudo or as root | Managed installations with those commands installed |
-| `bash vpn-toolkit.sh ...` | On your Mac, from the verified source checkout (except local root audit) | CD4.7 fleet with reviewed compatible existing Debian amd64 layouts |
+| `bash vpn-toolkit.sh --traffic ...` | On your Mac, from the verified source checkout | Recognized CD4.5/CD4.7 runtime, including eligible CD4.9 fresh variants |
+| `bash vpn-toolkit.sh --audit / --plan / ...` | On your Mac, from verified source (except local root audit) | Release-specific audit/add-on gates; not a fresh upgrade |
+| `bash install-vpn.sh ...` | On a new eligible VPS only | CD4.9 combined domain or public IPv4 candidate |
 | CD4.5 `usage.py`, `quota.py` | On the VPS, as root | Existing CD4.5 traffic runtime on Debian 12 amd64 or Oracle Linux 9 ARM64 |
 | Installer, upgrader, operations tools | The system specified for each command below | Supported platform and release-specific baseline only |
 
@@ -504,18 +543,24 @@ force legacy renewal and publication concurrently.
 
 ## 8. Installation, upgrade and audit
 
-Fresh installation is for supported, clean Debian 12 amd64 or Oracle Linux 9
-ARM64 VPSs, not the already running legacy Debian 13 host. Verify the source
-or release package and read [platform support](../PLATFORM-SUPPORT.md) first.
-These are **Change** commands, run on the target VPS from verified source:
+The CD4.9 combined installer is for a genuinely unused Debian 12/13
+AMD64 or Oracle Linux 9 ARM64 VPS only. On that VPS from verified source:
 
 ```bash
-sudo bash install.sh
-# OR use a prepared private, validated configuration:
-sudo bash install.sh --config /path/to/server.env
+bash install-vpn.sh --platform-check
+sudo bash install-vpn.sh --check
+# Explicit approval required; fresh test host only:
+sudo bash install-vpn.sh
 ```
 
-The first form starts interactive configuration; the second is unattended.
+For unattended mode, use a private root-owned mode 0600 config outside
+Git and explicit billing inputs; see [the consolidated runbook](CD4.9-FINAL-REVIEW.md).
+The historical `sudo bash install.sh` (or `--config /path/to/server.env`)
+is the core-only path, not the combined installer. Debian 13's staged
+candidate is invoked by `install-vpn.sh`, not by manually setting
+internal authorization flags. Do not use either fresh entry point to
+replace an existing deployment.
+
 For a supported existing managed baseline, review
 [the management upgrade guide](PRE10-UPGRADE.md), perform preflight and
 take a verified off-host recovery archive before authorizing:
@@ -644,6 +689,9 @@ problem, share sanitized status fields and error categories only. Redact
 hostnames, IPs, tokens, private paths, credentials, raw logs and profile bodies.
 
 ## 11. Further documentation
+
+- [CD4.9 consolidated review, platform/mode support and deferred native acceptance](CD4.9-FINAL-REVIEW.md)
+- [CD4.9 IPv4/private CA](CD4.9D-IPV4.md) and [Oracle prerequisites](CD4.9C-ORACLE9.md)
 
 - [CD4.8A/B final acceptance and remaining gates](CD4.8AB-FINAL-ACCEPTANCE.md)
 - [CD4.8B quota-aware reset and explicit release](CD4.8B-QUOTA-RESET.md)
