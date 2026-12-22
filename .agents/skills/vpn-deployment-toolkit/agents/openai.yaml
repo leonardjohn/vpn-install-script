@@ -1,0 +1,4 @@
+interface:
+  display_name: "VPN Deployment Toolkit — End-to-End"
+  short_description: "Install, verify, operate and evolve a multi-VPS VPN"
+  default_prompt: "Use $vpn-deployment-toolkit to safely plan a fresh VPS deployment or review an existing deployment."

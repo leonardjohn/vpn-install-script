@@ -12,6 +12,10 @@
 
 **CD4.9 consolidated candidate:** [release scope, acceptance status and future installation runbook](docs/CD4.9-FINAL-REVIEW.md). The recommended fresh entry point is `install-vpn.sh`: interactive or protected config, explicit billing, core VPN + traffic accounting + subscription usage publication. Both domain mode and [IPv4/private-CA mode](docs/CD4.9D-IPV4.md) are available as candidates. Existing deployments are not changed.
 
+## AI-assisted deployment skill
+
+The repository includes the [vpn-deployment-toolkit agent skill](.agents/skills/vpn-deployment-toolkit/SKILL.md), covering the entire VPN lifecycle: fresh installation, protocols, certificate and DNS automation, subscriptions, fleet management, traffic accounting, security, recovery and development. Consult the [skill usage guide](docs/SKILL-USAGE.md) for Codex and ChatGPT invocation examples. The skill is documentation-only and does not execute or authorize installation, alter runtime behavior or change native acceptance gates.
+
 ## Combined fresh-install candidates
 
 | Platform | Domain mode (ACME) | Public IPv4 mode (private CA) |

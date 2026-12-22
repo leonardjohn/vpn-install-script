@@ -10,6 +10,8 @@ Publishing the source does not update any host. In particular,
 the management command is **`vpnctl`**, not `vpnctrl`. There is no
 `vpnctl reset-traffic` subcommand in this edition.
 
+For agent-assisted planning, see [VPN Deployment Toolkit skill usage](SKILL-USAGE.md). The skill selects and explains these commands; it does not execute them or authorize a change.
+
 ## Optional SSH security checks (CD4.9 + SSH-PQ1.1)
 
 | Command | Scope |
