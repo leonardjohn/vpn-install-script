@@ -1,3 +1,9 @@
+# CD4.9 — Repository-scoped VPN deployment skill (2026-12-22)
+
+- Add the portable, instruction-only end-to-end VPN deployment skill under .agents/skills/vpn-deployment-toolkit, with six reusable reference guides.
+- Add Codex/ChatGPT usage documentation and README/command-reference links; use generic examples instead of production identifiers.
+- Documentation and skill metadata only. The accepted CD4.9 + SSH-PQ1.1 runtime source, versions, installation/upgrade behavior, tests, and native acceptance gates are unchanged.
+
 # CD4.9 + SSH-PQ1.1 integration candidate — 2026-12-22
 
 - Integrate live-accepted optional SSH fleet checker, exact dual-baseline CLI installer, SSH server helper and legacy wrapper with the exact published CD4.9 source tree.
