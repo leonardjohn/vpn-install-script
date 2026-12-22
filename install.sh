@@ -89,7 +89,7 @@ if command -v getenforce >/dev/null && command -v semanage >/dev/null; then
     die 'Check the subscription and local fallback SELinux port labels.'
 fi
 # Optional first-install DNS onboarding. Never run for --config/non-interactive
-# deployments, IPv4 mode, or the established RackNerd preset. DNS registration
+# deployments or IPv4 mode. DNS registration
 # remains explicitly opt-in and the DNS manager requires the operator to type CREATE.
 if (( $# == 0 )) && [[ "$(value ADDRESS_MODE)" == domain ]] &&
    [[ -f /etc/oracle-release ]] && [[ -t 0 ]]; then

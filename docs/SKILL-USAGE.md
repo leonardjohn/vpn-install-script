@@ -87,3 +87,6 @@ When modifying the Toolkit, update the affected reference(s) in the same review 
 Ordinary source/skill changes do not update installed VPSs or personal ChatGPT skills. Existing compliant deployments require no new installation merely because this guide is present.
 
 Related references: [Command Reference](COMMAND-REFERENCE.md), [CD4.9 review](CD4.9-FINAL-REVIEW.md), [IPv4 mode](CD4.9D-IPV4.md), [SSH-PQ](CD4.9-SSH-PQ.md), [Platform Support](../PLATFORM-SUPPORT.md).
+
+
+For repository security and publication reviews, use the [CD4.9-SEC1 security guide](CD4.9-SEC1-REPOSITORY-SECURITY.md) together with the skill. Ask for staged and reachable-history scan evidence, not secret values or raw scanner output.

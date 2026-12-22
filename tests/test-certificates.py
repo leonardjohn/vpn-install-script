@@ -147,8 +147,8 @@ class CertificateTests(unittest.TestCase):
         manifest = {
             'state': 'registered', 'instance_id': 'oc-test1',
             'region': 'us-phoenix-1', 'provider': 'oracle',
-            'zone_name': 'btphost.com',
-            'namespace': 'oc-test1.us-phoenix-1.oracle.btphost.com',
+            'zone_name': 'vpn-example.test',
+            'namespace': 'oc-test1.us-phoenix-1.oracle.vpn-example.test',
         }
         path.write_text(json.dumps(manifest))
         path.chmod(0o600)
@@ -165,9 +165,9 @@ class CertificateTests(unittest.TestCase):
 
     def test_registered_instance_uses_only_its_wildcard_certificate(self):
         manifest_dir=self.state/'dns'; manifest_dir.mkdir()
-        namespace='oc-test1.us-phoenix-1.oracle.btphost.com'
+        namespace='oc-test1.us-phoenix-1.oracle.vpn-example.test'
         manifest={'state':'registered','instance_id':'oc-test1','region':'us-phoenix-1',
-                  'provider':'oracle','zone_name':'btphost.com','namespace':namespace}
+                  'provider':'oracle','zone_name':'vpn-example.test','namespace':namespace}
         manifest_path=manifest_dir/'registration.json'; manifest_path.write_text(json.dumps(manifest)); manifest_path.chmod(0o600)
         domain=parse_env(ROOT/'config/server.env.example')
         domain.update({'SERVER_ADDRESS':'reality.'+namespace,'REALITY_SNI':'web.'+namespace,
@@ -178,14 +178,14 @@ class CertificateTests(unittest.TestCase):
             cert.domain_cert(domain,self.inbox,True)
         issue=next(args for args,kw in captured if '--issue' in args)
         self.assertIn('-d',issue); self.assertIn('*.'+namespace,issue)
-        self.assertNotIn('btphost.com', [issue[i+1] for i,x in enumerate(issue[:-1]) if x=='-d'])
+        self.assertNotIn('vpn-example.test', [issue[i+1] for i,x in enumerate(issue[:-1]) if x=='-d'])
         self.assertEqual(install.call_count,1)
 
     def test_registered_instance_certificate_verifier_requires_namespace_wildcard(self):
         manifest_dir=self.state/'dns'; manifest_dir.mkdir()
-        namespace='oc-test1.us-phoenix-1.oracle.btphost.com'
+        namespace='oc-test1.us-phoenix-1.oracle.vpn-example.test'
         manifest={'state':'registered','instance_id':'oc-test1','region':'us-phoenix-1',
-                  'provider':'oracle','zone_name':'btphost.com','namespace':namespace}
+                  'provider':'oracle','zone_name':'vpn-example.test','namespace':namespace}
         mp=manifest_dir/'registration.json'; mp.write_text(json.dumps(manifest)); mp.chmod(0o600)
         domain=parse_env(ROOT/'config/server.env.example')
         domain.update({'SERVER_ADDRESS':'reality.'+namespace,'REALITY_SNI':'web.'+namespace,
@@ -197,7 +197,7 @@ class CertificateTests(unittest.TestCase):
             cert.run('openssl','x509','-req','-in',req,'-CA',self.ca,'-CAkey',self.state/'ipv4-ca.key','-days','10','-extfile',ext,'-out',self.inbox/'fullchain.pem')
         make('DNS:*.'+namespace)
         cert.verify(self.inbox,domain,self.ca)
-        make('DNS:*.btphost.com')
+        make('DNS:*.vpn-example.test')
         with self.assertRaisesRegex(ValueError,'SAN'):
             cert.verify(self.inbox,domain,self.ca)
 

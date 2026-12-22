@@ -50,29 +50,10 @@ def valid_cloudflare_file(path):
 
 
 def collect(root, destination):
-    # The RackNerd deployment previously configured by this operator is fully
-    # reproducible from the committed preset and the already-protected token.
-    # No prompts are needed when running the one-command installer on that host.
-    preset = os.environ.get('VPN_INSTALL_PRESET', '')
-    node = os.uname().nodename
-    template = 'server.env.example'
-    preset_config = parse_env(root / 'config' / template)
-    token_path = Path(preset_config['CF_TOKEN_FILE'])
-    racknerd = (
-        preset == 'racknerd'
-        or (preset != 'interactive' and node == 'racknerd-82e5e47')
-    )
-    if racknerd and valid_cloudflare_file(token_path):
-        with destination.open('x') as file:
-            file.write(''.join(f'{key}={value}\n' for key, value in preset_config.items()))
-        os.chmod(destination, 0o600)
-        subprocess.run([sys.executable, root / 'scripts/validate-server-config.py', destination],
-                       check=True)
-        print('Detected RackNerd preset and valid protected Cloudflare token file.')
-        print('Using btphost.com, the established RackNerd hostnames and legacy port profile.')
-        print('ACME SHA-256 is pinned and verified automatically; no manual checksum is required.')
-        print('Proceeding without interactive prompts.')
-        return
+    # Public source must never select a production configuration by hostname.
+    # Retire the historical automatic preset; explicit --config remains supported.
+    if os.environ.get('VPN_INSTALL_PRESET', '') not in ('', 'interactive'):
+        raise ValueError('Automatic deployment presets are retired. Use install.sh --config with a private configuration.')
 
     mode = ask('Deployment mode (domain/ipv4)', 'domain')
     if mode not in ('domain', 'ipv4'):
@@ -80,10 +61,10 @@ def collect(root, destination):
     template = 'server.env.example' if mode == 'domain' else 'server-ipv4.env.example'
     config = parse_env(root / 'config' / template)
     if mode == 'domain':
-        config['BASE_DOMAIN'] = ask('Cloudflare DNS zone', config['BASE_DOMAIN']).lower()
-        config['SERVER_ADDRESS'] = ask('VPN connection hostname', config['SERVER_ADDRESS'])
-        config['TLS_CERT_HOST'] = ask('VPN TLS certificate hostname', config['TLS_CERT_HOST'])
-        config['SUBSCRIPTION_HOST'] = ask('HTTPS subscription hostname', config['SUBSCRIPTION_HOST'])
+        config['BASE_DOMAIN'] = ask('Cloudflare DNS zone').lower()
+        config['SERVER_ADDRESS'] = ask('VPN connection hostname')
+        config['TLS_CERT_HOST'] = ask('VPN TLS certificate hostname')
+        config['SUBSCRIPTION_HOST'] = ask('HTTPS subscription hostname')
         config['ACME_EMAIL'] = ask('Optional ACME registration email', config.get('ACME_EMAIL', ''))
         config['CF_TOKEN_FILE'] = ask('Path to the existing private Cloudflare token file',
                                      config['CF_TOKEN_FILE'])
@@ -94,7 +75,7 @@ def collect(root, destination):
         config['SERVER_ADDRESS'] = str(address)
         config['TLS_CERT_HOST'] = ask('Optional DNS identity for VPN TLS (Enter to use IPv4)')
         print('Clients must trust the generated IPv4 private CA.', file=sys.stderr)
-    config['REALITY_SNI'] = ask('REALITY SNI hostname', config['REALITY_SNI'])
+    config['REALITY_SNI'] = ask('REALITY SNI hostname', config['REALITY_SNI'] if mode == 'ipv4' else '')
     if mode == 'domain' and Path('/etc/oracle-release').is_file():
         config['REALITY_TARGET'] = '127.0.0.1:9000'
         config['FALLBACK_PORT'] = '9000'

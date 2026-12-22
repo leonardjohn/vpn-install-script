@@ -12,6 +12,16 @@ the management command is **`vpnctl`**, not `vpnctrl`. There is no
 
 For agent-assisted planning, see [VPN Deployment Toolkit skill usage](SKILL-USAGE.md). The skill selects and explains these commands; it does not execute them or authorize a change.
 
+## Repository credential scans (workstation only)
+
+| Command | Scope |
+|---|---|
+| `bash tools/security/scan-secrets.sh --history` | Scan reachable history in a non-shallow Git clone |
+| `bash tools/security/scan-secrets.sh --staged` | Scan staged changes before committing |
+| `bash tools/security/install-pre-commit.sh` | Opt-in local hook; refuses existing hooks/custom path |
+
+Requires Gitleaks. See [CD4.9-SEC1 repository protection](CD4.9-SEC1-REPOSITORY-SECURITY.md) for scope, first CI acceptance, owner settings and private finding review.
+
 ## Optional SSH security checks (CD4.9 + SSH-PQ1.1)
 
 | Command | Scope |

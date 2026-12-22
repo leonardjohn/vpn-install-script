@@ -12,6 +12,10 @@
 
 **CD4.9 consolidated candidate:** [release scope, acceptance status and future installation runbook](docs/CD4.9-FINAL-REVIEW.md). The recommended fresh entry point is `install-vpn.sh`: interactive or protected config, explicit billing, core VPN + traffic accounting + subscription usage publication. Both domain mode and [IPv4/private-CA mode](docs/CD4.9D-IPV4.md) are available as candidates. Existing deployments are not changed.
 
+## Repository security (CD4.9-SEC1)
+
+See [repository security and privacy hardening](docs/CD4.9-SEC1-REPOSITORY-SECURITY.md) for local history/staged secret scans, optional pre-commit protection, GitHub Actions and owner-side security settings. The public legacy hostname preset is retired; use interactive inputs or a private explicit configuration. This update does not deploy or modify any VPS.
+
 ## AI-assisted deployment skill
 
 The repository includes the [vpn-deployment-toolkit agent skill](.agents/skills/vpn-deployment-toolkit/SKILL.md), covering the entire VPN lifecycle: fresh installation, protocols, certificate and DNS automation, subscriptions, fleet management, traffic accounting, security, recovery and development. Consult the [skill usage guide](docs/SKILL-USAGE.md) for Codex and ChatGPT invocation examples. The skill is documentation-only and does not execute or authorize installation, alter runtime behavior or change native acceptance gates.
@@ -110,7 +114,7 @@ See `PLATFORM-SUPPORT.md`, `CD3-IMPLEMENTATION-REPORT.md`, `TEST-REPORT.md` and 
 
 ## CD3.2 nested Oracle namespace fix
 
-CD3.2 supports Oracle per-instance service hostnames nested at multiple levels beneath the Cloudflare zone. The Cloudflare zone remains `btphost.com`; the DNS validator now accepts true nested descendants and rejects deceptive suffixes. Original source base commit: `7c37a8796cd3e365222d2fa2f51a6456dd2e9426`.
+CD3.2 supports Oracle per-instance service hostnames nested at multiple levels beneath the Cloudflare zone. The configured Cloudflare zone remains unchanged; the DNS validator now accepts true nested descendants and rejects deceptive suffixes. Original source base commit: `7c37a8796cd3e365222d2fa2f51a6456dd2e9426`.
 
 ### CD4.5 operational tooling (optional; consolidated review candidate)
 

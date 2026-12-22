@@ -45,3 +45,10 @@ For SSH-specific diagnosis or CLI rollout use this checkout's docs/CD4.9-SSH-PQ.
 - Prefer additive, transactionally backed-up changes with matching installed hashes. Preserve engine config, credentials, certificates, pinned binaries, DNS, existing firewall/SSH and traffic policy unless explicitly scoped. For BBR check kernel/conflicts; for SSH PQ verify live negotiation before considering changes. Keep passwords disabled, host-key validation enabled.
 - For development use isolated clean source, exact-base patches, fixtures/native tests, secure archives, manifest verification, review branch, exact tree acceptance. Deliver actual ZIP/checksums/test report/update notes/patch when requested, not a promise. Never infer production acceptance from a source merge. No publication or live install unless authorized.
 - Report actual evidence, unresolved gates and next step. If existing fleet is healthy/compliant, do not modify merely to match a newer source. Keep useful user instructions paste-ready, one gate at a time, and explicitly label where to execute (Mac vs VPS root vs test host).
+
+
+## Repository security (CD4.9-SEC1)
+
+- Before committing or proposing publication, scan staged changes with the repository's Gitleaks wrapper (`bash tools/security/scan-secrets.sh --staged`); for a complete non-shallow local clone, also run `--history`. Report actual scan results and remaining scope. Missing scanner, incomplete history, findings or CI failures are review gates, not grounds to claim success.
+- Never store real deployment identities, secret-bearing configs, subscription exports, recovery archives or raw scan findings in public source. Use fictional example domains/hosts; keep private config outside the checkout. Review the opt-in hook, CI and owner-side push protection in [the repository security guide](../../../docs/CD4.9-SEC1-REPOSITORY-SECURITY.md). Do not rotate or rewrite history without a confirmed reason and reviewed plan.
+- The old hostname-triggered legacy fresh-install preset is retired. Use explicit protected configuration or current interactive deployment; never reuse public placeholder hostnames on a live host.

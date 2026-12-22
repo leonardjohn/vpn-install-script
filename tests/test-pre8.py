@@ -53,11 +53,11 @@ class Pre8Tests(unittest.TestCase):
         self.assertEqual(set(urls), {'mihomo', 'shadowrocket', 'v2rayng'})
         token = json.loads(self.original)['subscription_token']
         for key, filename in vpn_sub['PROFILES'].items():
-            self.assertEqual(urls[key], f'https://sub-rn.btphost.com:8448/{token}/{filename}')
+            self.assertEqual(urls[key], f'https://sub-node1.vpn-example.test:8448/{token}/{filename}')
         links = self.command('links')
         self.assertEqual(tuple(links), PROTOCOLS)
         self.assertEqual(self.command('links', 'reality'), {'reality': links['reality']})
-        self.assertIn('sni=web-rn.btphost.com', links['reality'])
+        self.assertIn('sni=web-node1.vpn-example.test', links['reality'])
         with patch.object(sys.stdin, 'isatty', return_value=True), patch('builtins.input', return_value='1'), \
                 contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(self.command(), urls)
@@ -262,20 +262,14 @@ class Pre8Tests(unittest.TestCase):
         link.symlink_to(target)
         self.assertFalse(checker(link))
 
-    def test_racknerd_preset_is_noninteractive_when_token_file_is_valid(self):
+    def test_legacy_preset_refuses_without_writing_config(self):
         namespace = runpy.run_path(str(SCRIPTS / 'interactive-install.py'))
-        namespace['collect'].__globals__['valid_cloudflare_file'] = lambda path: True
         destination = self.root / 'auto-server.env'
         with patch.dict(os.environ, {'VPN_INSTALL_PRESET': 'racknerd'}), \
-             patch('os.uname', return_value=type('Uname', (), {'nodename': 'racknerd-test'})()):
-            namespace['collect'](ROOT, destination)
-        cfg = parse_env(destination)
-        self.assertEqual(cfg['BASE_DOMAIN'], 'btphost.com')
-        self.assertEqual(cfg['SERVER_ADDRESS'], 'reality-rn.btphost.com')
-        self.assertEqual(cfg['TLS_CERT_HOST'], 'web-rn.btphost.com')
-        self.assertEqual(cfg['SUBSCRIPTION_HOST'], 'sub-rn.btphost.com')
-        self.assertEqual(cfg['SUBSCRIPTION_PORT'], '8448')
-        self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o600)
+             patch('builtins.input', side_effect=AssertionError('unexpected prompt')):
+            with self.assertRaisesRegex(ValueError, r'Use install.sh --config'):
+                namespace['collect'](ROOT, destination)
+        self.assertFalse(destination.exists())
 
     def test_ipv4_dns_identity_and_reality_target_probe(self):
         cfg = parse_env(ROOT / 'config/server-ipv4.env.example')

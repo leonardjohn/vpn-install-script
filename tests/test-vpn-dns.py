@@ -63,14 +63,14 @@ class DNSCoreTests(unittest.TestCase):
     def tearDown(self): self.input.stop(); self.cfpatch.stop(); self.rootpatch.stop(); self.dnspatch.stop(); self.statpatch.stop(); self.fstatpatch.stop(); self.tmp.cleanup()
     def run_cli(self,*args): return mod.main(['--state-dir',str(self.state),*args])
     def test_registration_uses_one_wildcard_dns_only_record(self):
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
         m=json.loads((self.state/'registration.json').read_text())
-        self.assertEqual(m['record_name'],f"*.{m['instance_id']}.us-west.oracle.btphost.com")
+        self.assertEqual(m['record_name'],f"*.{m['instance_id']}.us-west.oracle.vpn-example.test")
         self.assertFalse(m['proxied']); self.assertEqual(len(self.cf.calls),1)
         self.assertEqual(m['region_raw'],'us-west'); self.assertNotIn('unit-test-token',(self.state/'registration.json').read_text())
     def test_configure_applies_all_managed_hostnames_and_preserves_backup(self):
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
-        cfg=self.root/'server.env'; cfg.write_text('ADDRESS_MODE=domain\nSERVER_ADDRESS=old.example\nBASE_DOMAIN=btphost.com\nREALITY_SNI=old.example\nTLS_CERT_HOST=old.example\nSUBSCRIPTION_HOST=old.example\n')
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        cfg=self.root/'server.env'; cfg.write_text('ADDRESS_MODE=domain\nSERVER_ADDRESS=old.example\nBASE_DOMAIN=vpn-example.test\nREALITY_SNI=old.example\nTLS_CERT_HOST=old.example\nSUBSCRIPTION_HOST=old.example\n')
         self.assertEqual(self.run_cli('configure','--config',str(cfg)),0)
         data=cfg.read_text(); backup=Path(str(cfg)+'.pre-vpn-dns.bak')
         self.assertTrue(backup.exists()); self.assertIn('SERVER_ADDRESS=reality.',data)
@@ -79,7 +79,7 @@ class DNSCoreTests(unittest.TestCase):
         self.assertIn('SERVER_ADDRESS=old.example',backup.read_text())
 
     def test_registered_nested_namespace_passes_config_validation(self):
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-phoenix-1','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-phoenix-1','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
         cfgpath=self.root/'server.env'
         template=Path(__file__).resolve().parents[1]/'config'/'server.env.example'
         cfgpath.write_text(template.read_text())
@@ -89,7 +89,7 @@ class DNSCoreTests(unittest.TestCase):
             if line.strip() and not line.lstrip().startswith('#') and '=' in line:
                 k,v=line.split('=',1); values[k]=v
         namespace=json.loads((self.state/'registration.json').read_text())['namespace']
-        self.assertEqual(values['BASE_DOMAIN'],'btphost.com')
+        self.assertEqual(values['BASE_DOMAIN'],'vpn-example.test')
         self.assertEqual(values['SERVER_ADDRESS'],f'reality.{namespace}')
         validator=Path(__file__).resolve().parents[1]/'scripts'/'validate-server-config.py'
         good=subprocess.run([sys.executable,str(validator),str(cfgpath)],capture_output=True,text=True)
@@ -101,8 +101,8 @@ class DNSCoreTests(unittest.TestCase):
         self.assertIn('subdomain of BASE_DOMAIN',bad.stderr+bad.stdout)
 
     def test_configured_instance_hostnames_flow_into_eight_protocol_profiles(self):
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-east','--domain','btphost.com','--public-ip','8.8.4.4','--token-file',str(self.token)),0)
-        cfgpath=self.root/'server.env'; cfgpath.write_text('ADDRESS_MODE=domain\nSERVER_ADDRESS=old\nBASE_DOMAIN=btphost.com\nREALITY_TARGET=127.0.0.1:9443\nREALITY_SNI=old\nREALITY_FLOW=xtls-rprx-vision\nTLS_CERT_HOST=old\nSUBSCRIPTION_HOST=old\nREALITY_PORT=443\nXHTTP_PORT=8443\nANYTLS_PORT=2053\nHY2_PORT=8444\nTUIC_PORT=8445\nSS_PORT=8388\nTROJAN_PORT=8446\nVMESS_PORT=8447\n')
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-east','--domain','vpn-example.test','--public-ip','8.8.4.4','--token-file',str(self.token)),0)
+        cfgpath=self.root/'server.env'; cfgpath.write_text('ADDRESS_MODE=domain\nSERVER_ADDRESS=old\nBASE_DOMAIN=vpn-example.test\nREALITY_TARGET=127.0.0.1:9443\nREALITY_SNI=old\nREALITY_FLOW=xtls-rprx-vision\nTLS_CERT_HOST=old\nSUBSCRIPTION_HOST=old\nREALITY_PORT=443\nXHTTP_PORT=8443\nANYTLS_PORT=2053\nHY2_PORT=8444\nTUIC_PORT=8445\nSS_PORT=8388\nTROJAN_PORT=8446\nVMESS_PORT=8447\n')
         self.assertEqual(self.run_cli('configure','--config',str(cfgpath)),0)
         cfg=render_subscriptions.parse_env(cfgpath)
         namespace=json.loads((self.state/'registration.json').read_text())['namespace']
@@ -118,52 +118,52 @@ class DNSCoreTests(unittest.TestCase):
         self.assertIn(f'sub.{namespace}',cfg['SUBSCRIPTION_HOST'])
 
     def test_configure_refuses_to_overwrite_existing_backup(self):
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
         cfg=self.root/'server.env'; cfg.write_text('SERVER_ADDRESS=old.example\n')
         Path(str(cfg)+'.pre-vpn-dns.bak').write_text('operator backup')
         self.assertEqual(self.run_cli('configure','--config',str(cfg)),2)
         self.assertEqual(cfg.read_text(),'SERVER_ADDRESS=old.example\n')
 
     def test_private_ip_rejected(self):
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','10.0.0.1','--token-file',str(self.token)),2)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','10.0.0.1','--token-file',str(self.token)),2)
         self.assertEqual(self.cf.calls,[])
     def test_existing_record_is_not_adopted(self):
-        self.cf.records_db['foreign']={'id':'foreign','name':'*.oc1.us-west.oracle.btphost.com','content':'9.9.9.9','proxied':False,'comment':'operator'}
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--instance-id','oc1','--public-ip','8.8.8.8','--token-file',str(self.token)),2)
+        self.cf.records_db['foreign']={'id':'foreign','name':'*.oc1.us-west.oracle.vpn-example.test','content':'9.9.9.9','proxied':False,'comment':'operator'}
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--instance-id','oc1','--public-ip','8.8.8.8','--token-file',str(self.token)),2)
         self.assertEqual(self.cf.calls,[])
     def test_repeat_registration_is_idempotent(self):
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
         self.input.stop(); self.input=patch('builtins.input',return_value='CREATE'); self.input.start()
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
         self.assertEqual(len(self.cf.calls),1)
     def test_update_refuses_unowned_or_changed_record(self):
-        self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token))
+        self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token))
         m=json.loads((self.state/'registration.json').read_text()); self.cf.records_db[m['record_id']]['comment']='changed'
         self.assertEqual(self.run_cli('update','--public-ip','1.1.1.1','--token-file',str(self.token)),2)
         self.assertEqual([x[0] for x in self.cf.calls],['create'])
     def test_manifest_permissions_and_status(self):
-        self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token))
+        self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token))
         self.assertEqual((self.state/'registration.json').stat().st_mode & 0o777,0o600)
         self.assertEqual(self.run_cli('status'),0)
     def test_repeat_registration_detects_deleted_or_changed_remote_record(self):
-        self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token))
+        self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token))
         self.cf.records_db['record-1']['content']='1.1.1.1'
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),2)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),2)
     def test_token_permissions_are_enforced(self):
         self.token.chmod(0o644)
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),2)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),2)
     def test_two_instances_in_same_region_get_distinct_namespaces(self):
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
         first=json.loads((self.state/'registration.json').read_text())['namespace']
         (self.state/'registration.json').unlink()
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','1.1.1.1','--token-file',str(self.token)),0)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','1.1.1.1','--token-file',str(self.token)),0)
         second=json.loads((self.state/'registration.json').read_text())['namespace']
         self.assertNotEqual(first,second)
     def test_dry_run_does_not_mutate_dns_or_manifest(self):
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token),'--dry-run'),0)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token),'--dry-run'),0)
         self.assertEqual(self.cf.calls,[]); self.assertFalse((self.state/'registration.json').exists())
     def test_update_and_unregister_only_touch_owned_record(self):
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
         self.input.stop(); self.input=patch('builtins.input',return_value='UPDATE'); self.input.start()
         self.assertEqual(self.run_cli('update','--public-ip','1.1.1.1','--token-file',str(self.token)),0)
         self.assertEqual(json.loads((self.state/'registration.json').read_text())['content'],'1.1.1.1')
@@ -173,11 +173,11 @@ class DNSCoreTests(unittest.TestCase):
         self.assertNotIn('record-1',self.cf.records_db)
     def test_failed_dns_propagation_removes_only_new_owned_record(self):
         self.dnspatch.stop(); self.dnspatch=patch.object(mod,'verify_dns',side_effect=mod.DNSError('not propagated')); self.dnspatch.start()
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),2)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),2)
         self.assertEqual([x[0] for x in self.cf.calls],['create','delete'])
         self.assertFalse((self.state/'registration.json').exists())
     def test_failed_update_propagation_rolls_back_owned_record(self):
-        self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token))
+        self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token))
         self.dnspatch.stop(); self.dnspatch=patch.object(mod,'verify_dns',side_effect=mod.DNSError('not propagated')); self.dnspatch.start()
         self.input.stop(); self.input=patch('builtins.input',return_value='UPDATE'); self.input.start()
         self.assertEqual(self.run_cli('update','--public-ip','1.1.1.1','--token-file',str(self.token)),2)
@@ -186,8 +186,8 @@ class DNSCoreTests(unittest.TestCase):
         self.assertEqual(self.cf.records_db['record-1']['content'],'8.8.8.8')
     def test_recover_registration_after_remote_create_before_manifest(self):
         plan={'provider':'oracle','region':'us-west','region_raw':'us-west','instance_id':'oc1',
-              'namespace':'oc1.us-west.oracle.btphost.com','record_name':'*.oc1.us-west.oracle.btphost.com',
-              'content':'8.8.8.8','proxied':False,'zone_name':'btphost.com','registration_id':'reg-1'}
+              'namespace':'oc1.us-west.oracle.vpn-example.test','record_name':'*.oc1.us-west.oracle.vpn-example.test',
+              'content':'8.8.8.8','proxied':False,'zone_name':'vpn-example.test','registration_id':'reg-1'}
         marker=f"{mod.OWNER}:reg-1"
         body={'type':'A','name':plan['record_name'],'content':'8.8.8.8','ttl':1,'proxied':False,'comment':marker}
         self.cf.records_db['record-1']={**body,'id':'record-1'}
@@ -199,8 +199,8 @@ class DNSCoreTests(unittest.TestCase):
 
     def test_recover_registration_clears_intent_when_create_never_happened(self):
         plan={'provider':'oracle','region':'us-west','region_raw':'us-west','instance_id':'oc1',
-              'namespace':'oc1.us-west.oracle.btphost.com','record_name':'*.oc1.us-west.oracle.btphost.com',
-              'content':'8.8.8.8','proxied':False,'zone_name':'btphost.com','registration_id':'reg-1'}
+              'namespace':'oc1.us-west.oracle.vpn-example.test','record_name':'*.oc1.us-west.oracle.vpn-example.test',
+              'content':'8.8.8.8','proxied':False,'zone_name':'vpn-example.test','registration_id':'reg-1'}
         marker=f'{mod.OWNER}:reg-1'
         body={'type':'A','name':plan['record_name'],'content':'8.8.8.8','ttl':1,'proxied':False,'comment':marker}
         mod.atomic_json(self.state/'pending.json',{'action':'register','zone_id':'zone-test','plan':plan,
@@ -210,7 +210,7 @@ class DNSCoreTests(unittest.TestCase):
         self.assertFalse((self.state/'registration.json').exists())
 
     def test_recover_unregister_after_remote_delete_before_manifest_unlink(self):
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
         manifest=json.loads((self.state/'registration.json').read_text())
         self.cf.delete(manifest['zone_id'],manifest['record_id'])
         mod.atomic_json(self.state/'pending.json',{'action':'unregister','manifest':manifest,'requested_at':123})
@@ -219,7 +219,7 @@ class DNSCoreTests(unittest.TestCase):
         self.assertFalse((self.state/'pending.json').exists())
 
     def test_recover_unregister_finishes_remote_delete_idempotently(self):
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
         manifest=json.loads((self.state/'registration.json').read_text())
         mod.atomic_json(self.state/'pending.json',{'action':'unregister','manifest':manifest,'requested_at':123})
         self.assertEqual(self.run_cli('recover','--token-file',str(self.token)),0)
@@ -227,7 +227,7 @@ class DNSCoreTests(unittest.TestCase):
         self.assertFalse((self.state/'registration.json').exists())
 
     def test_recover_update_after_remote_update_before_manifest_write(self):
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
         manifest=json.loads((self.state/'registration.json').read_text())
         self.cf.update(manifest['zone_id'],manifest['record_id'],{**self.cf.records_db[manifest['record_id']],'content':'1.1.1.1'})
         mod.atomic_json(self.state/'pending.json',{'action':'update','manifest':manifest,'desired_content':'1.1.1.1','updated_at':456})
@@ -238,8 +238,8 @@ class DNSCoreTests(unittest.TestCase):
 
     def test_recover_interrupted_registration_rollback(self):
         plan={'provider':'oracle','region':'us-west','region_raw':'us-west','instance_id':'oc1',
-              'namespace':'oc1.us-west.oracle.btphost.com','record_name':'*.oc1.us-west.oracle.btphost.com',
-              'content':'8.8.8.8','proxied':False,'zone_name':'btphost.com','registration_id':'reg-rollback'}
+              'namespace':'oc1.us-west.oracle.vpn-example.test','record_name':'*.oc1.us-west.oracle.vpn-example.test',
+              'content':'8.8.8.8','proxied':False,'zone_name':'vpn-example.test','registration_id':'reg-rollback'}
         marker=f'{mod.OWNER}:reg-rollback'
         self.cf.records_db['record-1']={'id':'record-1','type':'A','name':plan['record_name'],
             'content':'8.8.8.8','ttl':1,'proxied':False,'comment':marker}
@@ -251,7 +251,7 @@ class DNSCoreTests(unittest.TestCase):
         self.assertFalse((self.state/'pending.json').exists())
 
     def test_recover_interrupted_update_rollback(self):
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
         manifest=json.loads((self.state/'registration.json').read_text())
         old_record=self.cf.records_db[manifest['record_id']].copy()
         self.cf.update(manifest['zone_id'],manifest['record_id'],{**old_record,'content':'1.1.1.1'})
@@ -269,11 +269,11 @@ class DNSCoreTests(unittest.TestCase):
     def test_state_directory_symlink_is_rejected(self):
         real=self.root/'real-state'; real.mkdir(mode=0o700)
         self.state.symlink_to(real, target_is_directory=True)
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),2)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),2)
         self.assertEqual(self.cf.calls,[])
 
     def test_manifest_rejects_symlink_and_hardlink(self):
-        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+        self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west','--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
         manifest=self.state/'registration.json'
         alias=self.state/'alias.json'
         os.link(manifest,alias)
@@ -294,7 +294,7 @@ class DNSCoreTests(unittest.TestCase):
 
     def register_fixture(self):
         self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west',
-            '--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
+            '--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),0)
         return json.loads((self.state/'registration.json').read_text())
 
     def journal(self, data):
@@ -304,7 +304,7 @@ class DNSCoreTests(unittest.TestCase):
 
     def test_dry_run_never_creates_state_dir_or_lock(self):
         self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west',
-            '--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token),'--dry-run'),0)
+            '--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token),'--dry-run'),0)
         self.assertFalse(self.state.exists())
         self.assertEqual(self.cf.calls,[])
 
@@ -321,7 +321,7 @@ class DNSCoreTests(unittest.TestCase):
             ('unregister','--token-file',str(self.token),'--confirm'),
             ('update','--token-file',str(self.token),'--public-ip','1.1.1.1','--dry-run'),
             ('update','--token-file',str(self.token),'--public-ip','1.1.1.1'),
-            ('register','--provider','oracle','--region','us-west','--domain','btphost.com',
+            ('register','--provider','oracle','--region','us-west','--domain','vpn-example.test',
              '--public-ip','8.8.8.8','--token-file',str(self.token),'--dry-run')]
         for command in commands:
             with self.subTest(command=command):
@@ -338,7 +338,7 @@ class DNSCoreTests(unittest.TestCase):
         self.state.chmod(0o755)
         self.assertEqual(stat.S_IMODE(self.state.stat().st_mode), 0o755)
         self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west',
-            '--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token),'--dry-run'),2)
+            '--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token),'--dry-run'),2)
         self.assertEqual(stat.S_IMODE(self.state.stat().st_mode),0o755)
         self.assertEqual(list(self.state.iterdir()),[])
 
@@ -414,7 +414,7 @@ class DNSCoreTests(unittest.TestCase):
             return {**result,'comment':'foreign'}
         with patch.object(self.cf,'create',side_effect=malformed):
             self.assertEqual(self.run_cli('register','--provider','oracle','--region','us-west',
-                '--domain','btphost.com','--public-ip','8.8.8.8','--token-file',str(self.token)),2)
+                '--domain','vpn-example.test','--public-ip','8.8.8.8','--token-file',str(self.token)),2)
         journal=self.state/'pending.json'
         self.assertEqual(json.loads(journal.read_text())['record_id'],'record-1')
         original=self.cf.records_db.pop('record-1')

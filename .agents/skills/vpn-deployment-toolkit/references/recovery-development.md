@@ -28,3 +28,8 @@ User wants complete automatic scripts rather than endless manual steps; deliver 
 ## Future acceptance / handoff
 
 Keep a small verified checkpoint with artifact names/hashes, Git commit/tree, source/test scope, native/liveness evidence, deferred gates and next steps. Do not silently advance management version or declare native fresh production acceptance after a fixture or existing-host addon. If user wants to test six combinations, design one disposable-host acceptance at a time; no live production outage, intentional quota exhaustion, system clock manipulation, unsupported firewall bypass, insecure TLS, or unrelated WAN test. User can stop after any successful milestone; keep production unchanged when complete.
+
+
+## Secret exposure acceptance
+
+From the verified development checkout (not a VPS), use the SEC1 history and staged Gitleaks checks, keep scanner output private, verify the CI status after pushing an approved review branch, and check GitHub Secret Protection settings with the repository owner. Do not suppress findings indiscriminately or claim unreachable refs, binary/encoded content or external GitHub artifacts were covered. Prioritize revocation/rotation for confirmed exposure; history rewriting requires a separate coordinated decision. Details: [repository security guide](../../../../docs/CD4.9-SEC1-REPOSITORY-SECURITY.md).

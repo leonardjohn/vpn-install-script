@@ -13,3 +13,47 @@ __pycache__/
 # CD4.7 private fleet policy and live evidence (examples stay tracked).
 /FLEET-POLICY.json
 /CD4.7*-*.json
+
+# CD4.9-SEC1: local deployment inputs and generated sensitive artifacts.
+# Keep working secrets outside the checkout; ignores are a secondary safeguard.
+.env
+.env.*
+*.env
+*.env.*
+!.env.example
+!*.env.example
+!/locks/binaries.env
+/config/*.json
+!/config/*.example.json
+credentials.json
+credentials-*.json
+secrets.json
+secrets/
+.secrets/
+*.key
+*.pem
+*.p12
+*.pfx
+*.kdbx
+id_rsa
+id_ed25519
+id_ecdsa
+id_dsa
+*.token
+*.secret
+*.log
+*.bak
+*.backup
+/backups/
+/recovery/
+/exports/
+/qr/
+/audit-output/
+/reports-private/
+mihomo.yaml
+shadowrocket.txt
+v2rayng.txt
+*.tar
+*.tar.gz
+*.tgz
+*.zip
