@@ -29,7 +29,7 @@ Other commands:
   sudo bash bootstrap.sh --help
 
 Remote mode downloads the pinned pre9.3 installation payload, verifies its SHA-256, validates
-all archive paths and file types, and only then runs the installer. The RackNerd preset is automatic when its protected Cloudflare token file is valid. Existing
+all archive paths and file types, and only then runs the installer. For current source, use an explicit private --config for unattended installation. Existing
 managed deployments are refused; this is a fresh-install workflow.
 USAGE
 }

@@ -60,7 +60,7 @@ echo '========== PRE8 NON-QR REGRESSION =========='
   Pre8Tests.test_interactive_install_configurations_and_abort \
   Pre8Tests.test_acme_digest_is_pinned_and_not_an_operator_setting \
   Pre8Tests.test_racknerd_token_file_rejects_symlinks_and_broad_permissions \
-  Pre8Tests.test_racknerd_preset_is_noninteractive_when_token_file_is_valid \
+  Pre8Tests.test_legacy_preset_refuses_without_writing_config \
   Pre8Tests.test_ipv4_dns_identity_and_reality_target_probe)
 echo '========== PRE8 REALITY DEADLINE REGRESSION (SEPARATE PROCESS) =========='
 (cd "$ROOT" && python3 -u tests/test-pre8.py Pre8Tests.test_reality_target_enforces_twenty_second_timeout)

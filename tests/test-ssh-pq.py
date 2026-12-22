@@ -282,16 +282,16 @@ class FleetTests(unittest.TestCase):
 
     def test_all_hybrid_algorithms_pass(self):
         for alg in pq.PQ:
-            r = fleet.probe("oracle-phx", self.fixture(alg))
+            r = fleet.probe("oracle-example", self.fixture(alg))
             self.assertTrue(r["pass"])
             self.assertEqual(r["algorithms"], [alg])
 
     def test_classical_fails(self):
-        self.assertFalse(fleet.probe("rn-los", self.fixture("curve25519-sha256"))["pass"])
+        self.assertFalse(fleet.probe("debian-example", self.fixture("curve25519-sha256"))["pass"])
 
     def test_failed_auth_or_exit_fails(self):
         for runner in (self.fixture(auth=False), self.fixture(rc=255), self.fixture(warning=True)):
-            self.assertFalse(fleet.probe("vmiss-los", runner)["pass"])
+            self.assertFalse(fleet.probe("debian13-example", runner)["pass"])
 
     def test_remote_stdout_not_evidence(self):
         fake = self.fixture(auth=False, stdout='Authenticated to x using "publickey".')
@@ -299,9 +299,9 @@ class FleetTests(unittest.TestCase):
 
     def test_host_argument_and_strict_options(self):
         runner = self.fixture()
-        fleet.probe("rn-los", runner)
+        fleet.probe("debian-example", runner)
         args = runner.call_args.args[0]
-        self.assertEqual(args[-3:], ["--", "rn-los", "true"])
+        self.assertEqual(args[-3:], ["--", "debian-example", "true"])
         for opt in ("StrictHostKeyChecking=yes", "BatchMode=yes","ControlMaster=no","UpdateHostKeys=no"):
             self.assertIn(opt, args)
         self.assertNotIn("WarnWeakCrypto=no", args)

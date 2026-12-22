@@ -49,7 +49,7 @@ Before a production install, take an OCI boot-volume backup or snapshot. Validat
 
 For an interactive fresh install in domain mode, `install.sh` now offers optional Oracle wildcard DNS onboarding when `/etc/oracle-release` is present. If accepted, it invokes the existing `vpn-dns register` flow with OCI provider/region auto-detection, the configured Cloudflare zone, and the configured protected token file. The DNS manager displays the proposed DNS-only wildcard A record and requires the operator to type `CREATE` before making the Cloudflare change. After successful registration and recursive DNS verification, the installer applies `SERVER_ADDRESS`, `REALITY_SNI`, `TLS_CERT_HOST`, and `SUBSCRIPTION_HOST` from the protected registration manifest before certificate issuance.
 
-This prompt is not run for non-interactive `install.sh --config` deployments, IPv4-only deployments, or non-Oracle hosts. Existing RackNerd preset behavior is unchanged. DNS registration is intentionally not removed by fresh-install rollback; if later installation stages fail, the operator can inspect it with `vpn-dns status` and explicitly unregister only the toolkit-owned record if desired.
+This prompt is not run for non-interactive `install.sh --config` deployments, IPv4-only deployments, or non-Oracle hosts. Existing deployments are not changed; the former automatic host-specific preset is retired in CD4.9-SEC1. Use a private explicit configuration for unattended fresh installs. DNS registration is intentionally not removed by fresh-install rollback; if later installation stages fail, the operator can inspect it with `vpn-dns status` and explicitly unregister only the toolkit-owned record if desired.
 
 ## Nginx service-state rollback
 

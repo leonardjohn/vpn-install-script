@@ -1,3 +1,10 @@
+# CD4.9-SEC1 — Repository security and privacy hardening (2026-12-22)
+
+- Sanitize operator-specific endpoints, aliases, hostnames and private-path references in public source, examples and historical evidence; retain acceptance facts.
+- Retire the former host-detected legacy fresh-install preset. Explicit private configuration and combined fresh frontend remain supported; domain prompts require explicit hostnames.
+- Add sensitive-file ignores, read-only Gitleaks history/staged checks, opt-in local hook and pinned read-only GitHub Actions workflow.
+- Document owner-side secret scanning/push protection, safe finding review and repository security checks in the VPN deployment skill. No production changes or history rewrite.
+
 # CD4.9 — Repository-scoped VPN deployment skill (2026-12-22)
 
 - Add the portable, instruction-only end-to-end VPN deployment skill under .agents/skills/vpn-deployment-toolkit, with six reusable reference guides.
@@ -142,10 +149,10 @@
 
 # 0.1.0-pre10-phase-cd3.2 (2026-12-16)
 
-- Fix configuration validation for Oracle instance hostnames nested multiple labels below the Cloudflare zone (for example, `reality.or-INSTANCE.us-phoenix-1.oracle.btphost.com`).
+- Fix configuration validation for Oracle instance hostnames nested multiple labels below the Cloudflare zone (for example, `reality.or-INSTANCE.us-phoenix-1.oracle.vpn-example.test`).
 - Use a DNS-label boundary check: accept the configured zone apex or a true subdomain; reject lookalike suffixes such as `example.com.evil`.
 - Apply the same nested-zone rule to SERVER_ADDRESS, TLS_CERT_HOST, SUBSCRIPTION_HOST and local-target REALITY_SNI validation.
-- Keep `BASE_DOMAIN=btphost.com` as the Cloudflare zone; retain the per-instance namespace wildcard certificate flow.
+- Keep the configured `BASE_DOMAIN` as the Cloudflare zone; retain the per-instance namespace wildcard certificate flow.
 - Add a regression test that registers/configures a nested Oracle namespace, validates the resulting server configuration, and rejects a deceptive unrelated suffix.
 - Source commit: `7c37a8796cd3e365222d2fa2f51a6456dd2e9426`.
 - Development candidate only. Native Oracle fresh installation and live certificate/client verification remain pending.

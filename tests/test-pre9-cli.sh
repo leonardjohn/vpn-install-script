@@ -57,12 +57,12 @@ helper = root / "scripts/vpnctl-info.py"
 state = pathlib.Path(tempfile.mkdtemp(prefix="vpnctl-state-", dir=work))
 (state / "secrets").mkdir(mode=0o700)
 config = {
-    "ADDRESS_MODE":"domain", "SERVER_ADDRESS":"reality-rn.btphost.com",
-    "BASE_DOMAIN":"btphost.com", "REALITY_SNI":"web-rn.btphost.com",
+    "ADDRESS_MODE":"domain", "SERVER_ADDRESS":"reality-node1.vpn-example.test",
+    "BASE_DOMAIN":"vpn-example.test", "REALITY_SNI":"web-node1.vpn-example.test",
     "REALITY_TARGET":"127.0.0.1:9443", "REALITY_FLOW":"xtls-rprx-vision",
     "REALITY_MIN_CLIENT_VER":"1.8.2", "TLS_CERT_MODE":"acme",
-    "TLS_CERT_HOST":"web-rn.btphost.com", "ACME_EMAIL":"ops@example.test",
-    "SUBSCRIPTION_HOST":"sub-rn.btphost.com", "SUBSCRIPTION_PORT":"8448",
+    "TLS_CERT_HOST":"web-node1.vpn-example.test", "ACME_EMAIL":"ops@example.test",
+    "SUBSCRIPTION_HOST":"sub-node1.vpn-example.test", "SUBSCRIPTION_PORT":"8448",
     "TCP_CONGESTION_CONTROL":"auto",
     "CF_TOKEN_FILE":"/root/.secrets/cloudflare/acme.env",
     "REALITY_PORT":"443", "XHTTP_PORT":"8443", "ANYTLS_PORT":"2053",
@@ -106,7 +106,7 @@ assert "SUBSCRIPTION-TOKEN-MUST-NOT-PRINT" not in result.stdout
 
 result = run("config")
 assert result.returncode == 0, result.stderr
-for expected in ("reality-rn.btphost.com", "web-rn.btphost.com", "8448",
+for expected in ("reality-node1.vpn-example.test", "web-node1.vpn-example.test", "8448",
                  "Cloudflare API token: [not displayed]", "ACME artifact SHA-256 pin: built-in and verified automatically"):
     assert expected in result.stdout, expected
 assert "SUBSCRIPTION-TOKEN-MUST-NOT-PRINT" not in result.stdout

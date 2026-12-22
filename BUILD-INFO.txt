@@ -1,3 +1,11 @@
+=== CD4.9-SEC1 repository-only candidate (2026-12-22) ===
+Operator-reported merged base commit: 9abca1bab061da13281d65a32a0b98d4c58198bf
+Exact base tree: 4caf913e9c3b3a38786629a413c87d8989f81af8
+Prior operator Gitleaks 8.30.1 audit: 40 reachable commits, zero findings.
+Repository metadata, security tooling and legacy interactive preset privacy correction only.
+Existing installed versions, runtime payloads, binary pins, and CD4.9 native gates unchanged.
+Live GitHub Actions validation and owner-side settings remain separate acceptance steps.
+
 === CD4.9 + SSH-PQ1.1 integration candidate (2026-12-22) ===
 Reported published base commit: 35391fd7a5fced350583e22222d02338ebdf0e6c
 Exact base tree: bb481d3932d70caa7feb386fe090b4236c119971
