@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+[[ "${1:-}" == ssh-check ]] || { echo "Usage: vpn-fleet ssh-check SSH_ALIAS [SSH_ALIAS ...]" >&2; exit 2; }
+shift
+exec python3 -I -B "$HERE/tools/lifecycle/ssh_fleet.py" "$@"

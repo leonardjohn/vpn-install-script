@@ -1,3 +1,12 @@
+=== CD4.9 + SSH-PQ1.1 integration candidate (2026-12-22) ===
+Reported published base commit: 35391fd7a5fced350583e22222d02338ebdf0e6c
+Exact base tree: bb481d3932d70caa7feb386fe090b4236c119971
+CD4.9 baseline ZIP SHA256: 634a7956b4fa30b20edab11dd73e7e41a235ff942b18254c6d0fa60f114a0ad1
+Accepted SSH-PQ1.1 package SHA256: 70f73728cd8a6beb659096c5ab53a6b10684310da5f21390ab95d45a3cd75bd9
+Accepted SSH payloads reused byte-for-byte; new combined source integration is additive.
+Selected combined fixture run: 506 CD4.9 + 53 SSH + 6 integration = 565/565 passing; 19 suites, Python 3.9 grammar checked.
+No native fresh CD4.9 deployment, new SSH policy mutation or GitHub push performed.
+
 VPN Deployment Toolkit — CD3.3.8 corrective candidate
 Release: 0.1.0-pre10-phase-cd3.3.8
 Date: 2026-12-18

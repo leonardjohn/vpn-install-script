@@ -3,6 +3,10 @@
 set -Eeuo pipefail
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 case "${1:-}" in
+  --ssh-check)
+    shift
+    exec python3 -I -B "$HERE/tools/lifecycle/ssh_fleet.py" "$@"
+    ;;
   --traffic)
     shift
     exec python3 -I -B "$HERE/tools/lifecycle/traffic_fleet.py" "$@"
@@ -53,6 +57,7 @@ case "${1:-}" in
   --help|-h|"")
     cat <<'HELP'
 VPN Deployment Toolkit — CD4.8B unified traffic candidate
+  bash vpn-toolkit.sh --ssh-check SSH_ALIAS [SSH_ALIAS ...]  # read-only live PQ check
   bash vpn-toolkit.sh --traffic {status|publication-status|publish|reset-check|reset|release} --target SSH_ALIAS:root|sudo
     Publish/reset/release require the corresponding --confirm-* flag; reset/release accept exactly one target.
     reset-check/release apply to CD4.5 only.

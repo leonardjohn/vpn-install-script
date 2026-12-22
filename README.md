@@ -1,5 +1,7 @@
 # VPN Deployment Toolkit — CD4.9 consolidated release candidate
 
+**CD4.9 + SSH-PQ1.1 integration candidate:** [Optional post-quantum SSH verification and CLI integration](docs/CD4.9-SSH-PQ.md). The accepted SSH payloads are carried forward without changing the CD4.9 native fresh-install gates. No automatic SSH policy change.
+
 **CD3.3.8 validation candidate.** Native fixture regression passed on Oracle Linux 9.8 ARM64 (200/200) and Debian 12 amd64 (203/203). See [verification and limitations](docs/CD3.3.8-VERIFICATION.md) and [corrective changes](README-UPDATE.md). CD3.3.8 has not completed a native fresh-install acceptance test.
 
 **Daily operations:** [Command Reference — management, subscriptions, DNS, BBR, traffic status, manual reset and recovery](docs/COMMAND-REFERENCE.md). Choose the command family that matches your installed deployment.

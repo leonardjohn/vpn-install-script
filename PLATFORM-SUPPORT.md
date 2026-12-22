@@ -16,6 +16,16 @@ to qualify. Domain and IPv4 modes have different certificate/REALITY
 requirements. See [CD4.9 consolidated scope and review](docs/CD4.9-FINAL-REVIEW.md),
 [Oracle requirements](docs/CD4.9C-ORACLE9.md), and [IPv4 requirements](docs/CD4.9D-IPV4.md).
 
+## Optional SSH-PQ1.1 management
+
+The [SSH add-on](docs/CD4.9-SSH-PQ.md) supports Linux/macOS operator fleet
+verification and Debian 12/13 or Oracle Linux 9 server-side configuration
+checks. Existing CD3.3.8 wrapper CLI-only acceptance passed on Debian 12
+AMD64 and Oracle Linux 9.8 ARM64, the latter with SELinux enforcing. Live
+KEX was also verified from an Intel Mac against a standalone Debian 13 host.
+This is not native CD4.9 fresh-install or SSH policy-mutation acceptance.
+No existing deployment migration is required.
+
 ## Historical CD3 core and management scope
 
 The following records describe the earlier CD3 release and its tested

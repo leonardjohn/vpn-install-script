@@ -11,7 +11,8 @@ Usage: vpnctl <command> [arguments]
 Commands:
   traffic <action>       Unified traffic status, publication status, publish, reset-check, reset, release
   status                 Show version, TCP policy and service state
-  health                 Check services, configs, listeners and TCP policy
+  health                 Check services/configs/listeners/TCP; report SSH PQ status
+  ssh <action>           Read-only status/check; pq enable/restore require confirmation
   bbr <action>           Enable, disable, show status or restore TCP BBR
   version                Show management and original deployment versions
   logs [service] [n]     Show recent journal entries (default: xray, 60)
@@ -49,6 +50,11 @@ case "$cmd" in
       fail 'unified traffic helper not installed; use the fleet command from your Mac.'
     exec /usr/bin/python3 -I -B "$STATE/scripts/traffic-control.py" "$@"
     ;;
+  ssh)
+    [[ -f "$STATE/scripts/ssh_pq.py" && ! -L "$STATE/scripts/ssh_pq.py" ]] ||
+      fail 'optional SSH PQ helper not installed.'
+    exec /usr/bin/python3 -I -B "$STATE/scripts/ssh_pq.py" "$@"
+    ;;
   status)
     [[ $# == 0 ]] || fail 'status takes no arguments.'
     version
@@ -76,6 +82,13 @@ case "$cmd" in
     nginx -t || rc=1
     ss -lntup || rc=1
     bbr status || rc=1
+    if [[ -f "$STATE/scripts/ssh_pq.py" && ! -L "$STATE/scripts/ssh_pq.py" ]]; then
+      # Advisory only: preserve the prior VPN-health exit-code contract.
+      /usr/bin/python3 -I -B "$STATE/scripts/ssh_pq.py" check ||
+        printf 'WARN SSH PQ configuration check did not pass; use vpnctl ssh check and a live client probe.\n'
+    else
+      printf 'SKIP optional SSH PQ helper not installed.\n'
+    fi
     exit "$rc"
     ;;
   logs)
