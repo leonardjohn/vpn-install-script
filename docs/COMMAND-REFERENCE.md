@@ -10,6 +10,23 @@ Publishing the source does not update any host. In particular,
 the management command is **`vpnctl`**, not `vpnctrl`. There is no
 `vpnctl reset-traffic` subcommand in this edition.
 
+## Optional SSH security checks (CD4.9 + SSH-PQ1.1)
+
+| Command | Scope |
+|---|---|
+| `bash vpn-toolkit.sh --ssh-check SSH_ALIAS [SSH_ALIAS ...]` | Live fleet check; read-only, no remote installation |
+| `bash scripts/vpn-fleet ssh-check SSH_ALIAS [SSH_ALIAS ...]` | Equivalent repo-local fleet check |
+| `sudo /usr/local/bin/vpnctl ssh status` | Local global effective configuration report |
+| `sudo /usr/local/bin/vpnctl ssh check` | Configured hybrid KEX and active unit check |
+| `sudo /usr/local/bin/vpnctl ssh pq enable --confirm-enable` | Explicit noncompliant-host-only policy mutation |
+| `sudo /usr/local/bin/vpnctl ssh pq restore --confirm-restore` | Explicit managed-file-only policy recovery |
+
+See [full SSH integration, exact wrapper compatibility and recovery](CD4.9-SSH-PQ.md).
+SSH reporting in health is advisory; original core health semantics
+remain unchanged. No automatic SSH policy change on fresh install or
+existing CLI-only integration. The Mac fleet checker requires no server
+upgrade.
+
 ## CD4.9 combined fresh deployment (candidate)
 
 On a new disposable Debian 12/13 AMD64 or Oracle Linux 9 ARM64 VPS, from verified source:

@@ -247,7 +247,7 @@ install -d -m 0711 "$STATE"
 install -d -m 0700 "$STATE/scripts"
 install -d -m 0750 -g vpncert "$TLS" "$TLS/shared"
 install -m 0600 "$CONFIG" "$STATE/server.env"
-install -m 0600 "$HERE"/scripts/{certificates.py,config_reader.py,validate-server-config.py,render_subscriptions.py,vpnctl-info.py,bbr.py,vpn_dns.py} "$STATE/scripts/"
+install -m 0600 "$HERE"/scripts/{certificates.py,config_reader.py,validate-server-config.py,render_subscriptions.py,vpnctl-info.py,bbr.py,vpn_dns.py,ssh_pq.py} "$STATE/scripts/"
 if [[ "$PLATFORM_FAMILY" == debian && "$PLATFORM_VERSION" == 13 ]]; then
   /usr/bin/python3 -I -B "$HERE/scripts/stage-debian13-cert.py" "$STATE/scripts/certificates.py"
 fi

@@ -1,3 +1,10 @@
+# CD4.9 + SSH-PQ1.1 integration candidate — 2026-12-22
+
+- Integrate live-accepted optional SSH fleet checker, exact dual-baseline CLI installer, SSH server helper and legacy wrapper with the exact published CD4.9 source tree.
+- Fresh install stages the optional helper; core health adds advisory SSH reporting. No automatic SSH policy mutation, no changes to existing VPN/traffic/DNS/certificate/BBR behavior or core management version.
+- Preserve all CD4.9 fresh platform/address-mode candidates and verify the accepted payload hashes. Existing compliant hosts need no new deployment.
+- Add integrated regression runner and documentation. Native CD4.9 fresh and mutation acceptance remain pending.
+
 # CD4.9 consolidated release candidate — 2026-12-21
 
 - Consolidate CD4.9A/B/C/D source and update README, platform support and the dedicated command reference to use the combined frontend on eligible new VPSs.
